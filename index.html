@@ -331,7 +331,7 @@ try{coarsePointer=!!(window.matchMedia&&
 var isDesktop=!coarsePointer&&viewW>900;
 /* start sharp but capped: touch devices at DPR 2 (heat/battery),
    desktop up to 3; adaptive tiers only step down from there */
-var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.6:3);
+var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.5:3);
 var renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,stencil:false,
   powerPreference:'high-performance'});}
@@ -2354,10 +2354,10 @@ function stoneLantern(x,z,scale,lit){
   return g;
 }
 stoneLantern(-8.3,36,1.35,true);stoneLantern(8.3,36,1.35,false);
-stoneLantern(-8.3,24,1.4,true);stoneLantern(8.3,24,1.4,false);
+stoneLantern(-8.3,24,1.4,false);stoneLantern(8.3,24,1.4,false);
 stoneLantern(-8.3,12,1.32,true);stoneLantern(8.3,12,1.32,false);
 stoneLantern(-8.3,0,1.26,false);stoneLantern(8.3,0,1.26,true);
-stoneLantern(-8.3,-8,1.3,true);stoneLantern(8.3,-8,1.3,false);
+stoneLantern(-8.3,-8,1.3,false);stoneLantern(8.3,-8,1.3,false);
 stoneLantern(-10.5,-16.8,1.55,true);stoneLantern(10.5,-16.8,1.55,false);
 stoneLantern(-12.2,33,1.25,false);stoneLantern(10.8,19,1.3,false);
 stoneLantern(38,1,1.4,false);stoneLantern(-23.8,-4.5,1.3,false);
@@ -6175,11 +6175,12 @@ function updateProjectile(dt){
 }
 /* dodge afterimages: shared-skeleton ghost copies */
 var foxGeo=null,foxSkeleton=null,foxMat=null,ghosts=[];
-var ghostCap=coarsePointer?2:4; /* adaptive quality lowers this when frames drop:
+var ghostCap=coarsePointer?1:3; /* adaptive quality lowers this when frames drop:
    every ghost redraws the full 1M-tri skinned mesh */
 var foxBindMatrix=null,foxBoneInverses=null; /* pristine bind data */
 function spawnGhost(){
   if(!foxGeo||!foxSkeleton||!foxBindMatrix)return;
+  if(typeof blend!=='undefined'&&blend>0.5)return; /* no body ghost in FP */
   var alive=0;
   for(var ai=0;ai<ghosts.length;ai++)if(ghosts[ai].life>0)alive++;
   if(alive>=ghostCap)return;
@@ -6215,6 +6216,7 @@ function updateGhosts(dt){
     var g=ghosts[i];
     if(g.life<=0){g.mesh.visible=false;continue;}
     g.life-=dt;
+    if(typeof blend!=='undefined'&&blend>0.5){g.mesh.visible=false;continue;}
     /* ghost shares the live skeleton; offset it back to spawn point */
     g.mesh.position.copy(g.spawn).sub(foxGroup.position);
     g.mesh.material.opacity=0.34*Math.max(0,g.life/0.38);
@@ -6253,6 +6255,9 @@ function loadFox(){
       document.getElementById('loadFill').style.width=pct+'%';
       document.getElementById('loadText').textContent=
         '九尾妖狐角色載入中（78 骨骼 · 100 萬三角面）… '+pct+'%';
+    });
+  }
+      return pump();
     });
   }
   var jobs=[];for(var pi=0;pi<parts;pi++)jobs.push(fetchPart(pi));
@@ -6321,17 +6326,21 @@ function loadFox(){
           if(old&&old.normalScale)mat.normalScale.copy(old.normalScale)
             .multiplyScalar(1.15);
           mat.envMapIntensity=0.75;
-          /* first-person head clearing: discard fragments within
-             uHeadR of the camera so looking down shows her body,
-             never the inside of her head */
+          /* first person: ONLY the sword arm/hand/blade remain.
+             aKeep (built at load from skin weights) is each
+             vertex's weight on the right-arm chain + katana;
+             fragments below the threshold discard as the FP
+             blend rises, so head/body/hair/tails/legs and the
+             left arm never enter the first-person frame. */
           mat.onBeforeCompile=function(sh){
-            sh.uniforms.uHeadR=foxUniform;
-            sh.vertexShader='varying vec3 vFoxW;\n'+sh.vertexShader.replace(
-              '#include <worldpos_vertex>',
-              '#include <worldpos_vertex>\n vFoxW=(modelMatrix*vec4(transformed,1.0)).xyz;');
-            sh.fragmentShader='varying vec3 vFoxW;\nuniform float uHeadR;\n'+sh.fragmentShader.replace(
+            sh.uniforms.uFpHide=foxUniform;
+            sh.vertexShader='attribute float aKeep;varying float vKeep;\n'+
+              sh.vertexShader.replace('#include <begin_vertex>',
+              '#include <begin_vertex>\n vKeep=aKeep;');
+            sh.fragmentShader='varying float vKeep;uniform float uFpHide;\n'+
+              sh.fragmentShader.replace(
               '#include <clipping_planes_fragment>',
-              '#include <clipping_planes_fragment>\n if(distance(vFoxW,cameraPosition)<uHeadR) discard;');
+              '#include <clipping_planes_fragment>\n if(vKeep<uFpHide*0.42) discard;');
           };
           o.material=mat;foxMat=mat;
         }
@@ -6349,6 +6358,27 @@ function loadFox(){
         boneList.push({name:bn2,bone:bones[bn2],cur:boneCur[bn2],
           rest:boneRest[bn2],rate:boneRate(bn2),
           laggy:/^(tail|hair|skirt|sash|ear)/.test(bn2)});
+      }
+      /* aKeep: per-vertex weight on shoulderR..fingers+katana */
+      if(foxGeo&&foxSkeleton&&foxGeo.attributes.skinIndex){
+        var keepNames={shoulderR:1,upperArmR:1,forearmR:1,handR:1,
+          index1R:1,index2R:1,middle1R:1,middle2R:1,ring1R:1,ring2R:1,
+          little1R:1,little2R:1,thumb1R:1,thumb2R:1,katana:1};
+        var keepBone=[];
+        foxSkeleton.bones.forEach(function(b,bi){
+          keepBone[bi]=keepNames[b.name]?1:0;});
+        var si=foxGeo.attributes.skinIndex.array,
+            sw=foxGeo.attributes.skinWeight.array,
+            nv=foxGeo.attributes.position.count,
+            keepArr=new Float32Array(nv);
+        for(var vi=0;vi<nv;vi++){
+          var kv=0;
+          for(var ki2=0;ki2<4;ki2++)
+            if(keepBone[si[vi*4+ki2]])kv+=sw[vi*4+ki2];
+          keepArr[vi]=kv;
+        }
+        foxGeo.setAttribute('aKeep',
+          new THREE.BufferAttribute(keepArr,1));
       }
       foxGroup.add(gltf.scene);
       foxGroup.visible=true;
@@ -6617,7 +6647,9 @@ function gaitSample(keys,u,out){
 var _gw=[0,0,0,0],_gs=[0,0,0,0];
 function gaitLeg(T,side,u,sp,abd){
   gaitSample(GAIT_WALK,u,_gw);gaitSample(GAIT_SPRINT,u,_gs);
-  var th=_gw[0]+(_gs[0]-_gw[0])*sp, kn=_gw[1]+(_gs[1]-_gw[1])*sp;
+  var amp=1.40-0.25*sp; /* map stride lengthened, sprint stride as approved */
+  var th=(_gw[0]+(_gs[0]-_gw[0])*sp)*amp;
+  var kn=(_gw[1]+(_gs[1]-_gw[1])*sp)*(0.90+0.10*amp);
   var fa=_gw[2]+(_gs[2]-_gw[2])*sp, toe=_gw[3]+(_gs[3]-_gw[3])*sp;
   var sgn=(side==='R')?-1:1;
   P(T,'thigh'+side,th,sgn*0.035,sgn*abd);
@@ -6668,8 +6700,8 @@ function walkPose(p,T,hips,sp){
      leg with a clear fore-aft swing (katana arm a touch smaller
      so the blade stays controlled), elbows held at a steadier
      bend instead of opening and closing through the stride */
-  P(T,'upperArmR',(0.16+0.30*sp)*sArm,0,-(0.10+0.06*sp));
-  P(T,'upperArmL',-(0.30+0.38*sp)*sArm,0,0.08+0.06*sp);
+  P(T,'upperArmR',(0.12+0.34*sp)*sArm,0,-(0.10+0.06*sp));
+  P(T,'upperArmL',-(0.22+0.46*sp)*sArm,0,0.08+0.06*sp);
   P(T,'forearmR',-(0.30+0.52*sp)-(0.16+0.02*sp)*Math.max(0,-s),0,-0.05);
   P(T,'forearmL',-(0.24+0.58*sp)-(0.20+0.00*sp)*Math.max(0,s),0,0.05);
   P(T,'handR',-(0.10+0.10*sp)*s,0,0);
@@ -7246,32 +7278,32 @@ var ACTS={
      the windup, step/slide forward through the strike, inertia
      slide during the follow hold. Steps commit into rootBase so
      the combo travels; she glides back to centre when idle. */
-  atk1:{dur:0.92,keys:ATK1_KEYS,
+  atk1:{dur:0.80,keys:ATK1_KEYS,
         group:[[0,0,0,0],[0.30,0.04,-0.02,-0.10],[0.38,0.05,-0.03,-0.13],
                [0.52,-0.03,0.01,0.32],[0.66,-0.04,0,0.45],[1,-0.02,0,0.40]],
         arc:{at:0.475,dir:1,tilt:-1.12,scale:1.12},
-        shake:0.040,hitstop:0.065,vib:20,whoosh:1.1,hit:1.0,push:0.35,
+        shake:0.022,hitstop:0.014,vib:14,whoosh:1.1,hit:1.0,push:0.35,
         flow:{strikeSeg:2,step:'R'}},
-  atk2:{dur:0.88,keys:ATK2_KEYS,
+  atk2:{dur:0.76,keys:ATK2_KEYS,
         group:[[0,0,0,0],[0.28,-0.04,-0.02,-0.09],[0.36,-0.05,-0.03,-0.12],
                [0.50,0.03,0.01,0.32],[0.64,0.04,0,0.45],[1,0.02,0,0.40]],
         arc:{at:0.455,dir:-1,tilt:-1.12,scale:1.12},
-        shake:0.040,hitstop:0.065,vib:20,whoosh:1.15,hit:1.05,push:0.35,
+        shake:0.022,hitstop:0.014,vib:14,whoosh:1.15,hit:1.05,push:0.35,
         flow:{strikeSeg:2,step:'L'}},
-  atk3:{dur:1.05,keys:ATK3_KEYS,
+  atk3:{dur:0.94,keys:ATK3_KEYS,
         group:[[0,0,0,0],[0.32,0,-0.04,-0.06],[0.40,0,0.22,-0.02],
                [0.54,0,0,0.34],[0.70,0,-0.02,0.44],[1,0,0,0.40]],
         arc:{at:0.525,dir:1,tilt:-0.20,scale:1.28},
-        shake:0.065,hitstop:0.09,vib:42,whoosh:1.35,hit:1.5,shock:0.85,push:0.9,
+        shake:0.035,hitstop:0.022,vib:28,whoosh:1.35,hit:1.5,shock:0.85,push:0.9,
         flow:{strikeSeg:2,step:'R',chop:true}},
-  heavy:{dur:1.60,keys:HEAVY_KEYS,
+  heavy:{dur:1.42,keys:HEAVY_KEYS,
         group:[[0,0,0,0],[0.24,0.04,-0.04,-0.08],[0.46,0,0.06,-0.04],
                [0.60,0,0.34,-0.02],[0.72,0,0,0.42],[0.86,0,-0.02,0.52],[1,0,0,0.48]],
         arc:{at:0.705,dir:1,tilt:-0.16,scale:1.52},
-        shake:0.10,hitstop:0.11,vib:70,whoosh:1.55,hit:1.9,shock:1.8,push:1.5,charge:true,boom:true,
+        shake:0.055,hitstop:0.032,vib:45,whoosh:1.55,hit:1.9,shock:1.8,push:1.5,charge:true,boom:true,
         flow:{strikeSeg:3,step:'R',chop:true}},
-  dodge:{dur:0.70,keys:DODGE_KEYS,
-        group:[[0,0,0,0],[0.32,0.95,0.02,-0.15],[0.58,0.95,0,-0.15],[1,0.95,0,-0.15]],
+  dodge:{dur:0.58,keys:DODGE_KEYS,
+        group:[[0,0,0,0],[0.38,0.72,0.02,-0.10],[0.72,1.02,0,-0.14],[1,1.08,0,-0.15]],
         ghosts:true,whoosh:0.55,vib:10,
         flow:{plain:true,strikeSeg:0,katana:[0.08,0,-0.18],flowAmp:[0.30,0.10],
               easeSegs:['out','smooth','drift']}},
@@ -7280,16 +7312,16 @@ var ACTS={
         flash:true,vib:55,hit:0.7,
         flow:{plain:true,strikeSeg:0,katana:[0.12,0.06,0.16],flowAmp:[0.16,0.34],
               easeSegs:['burst','out','drift']}},
-  jump:{dur:1.05,keys:JUMP_KEYS,
-        group:[[0,0,0,0],[0.16,0,0,0],[0.45,0,0.82,0.12],[0.72,0,0,0.18],[1,0,0,0.18]],
+  jump:{dur:0.98,keys:JUMP_KEYS,
+        group:[[0,0,0,0],[0.14,0,0,0],[0.36,0,0.74,0.08],[0.54,0,0.88,0.13],[0.76,0,0,0.18],[1,0,0,0.18]],
         landAt:0.74,whoosh:0.5,
         flow:{plain:true,strikeSeg:1,katana:[0.16,0,-0.10],flowAmp:[0.08,0.40],
-              easeSegs:['smooth','out','in','out','drift']}},
+              easeSegs:['smooth','out','smooth','in','out','drift']}},
   block:{dur:1.25,keys:BLOCK_KEYS,
         /* planted feet: no step in, no retreat on impact */
         group:[[0,0,0,0],[0.16,0,0,0],[0.30,0,0,0],
                [0.55,0,0,0],[0.62,0,0,0],[1,0,0,0]],
-        sparksAt:0.20,sparkPower:0.75,shake:0.016,hitstop:0.025,vib:16,
+        sparksAt:0.20,sparkPower:0.75,shake:0.010,hitstop:0.008,vib:12,
         clang:true,whoosh:0.35,whooshDelay:0,
         flow:{strikeSeg:1,step:'L',block:true,
               easeSegs:['out','smooth','smooth','smooth','smooth']}},
@@ -7300,17 +7332,17 @@ var ACTS={
   sheathe:{dur:1.25,keys:SHEATHE_KEYS,whoosh:0.45,
         flow:{plain:true,strikeSeg:0,katana:[0.02,0,0.08],flowAmp:[-0.22,0.08],
               easeSegs:['burst','smooth','smooth','drift']}},
-  dash:{dur:0.95,keys:DASH_KEYS,
+  dash:{dur:0.84,keys:DASH_KEYS,
         group:[[0,0,0,0],[0.26,0,-0.03,-0.14],[0.34,0,-0.04,-0.18],
                [0.48,0,0.03,1.02],[0.62,0,0,1.28],[1,0,0,0.30]],
         arc:{at:0.435,dir:1,tilt:-1.12,scale:1.22},
-        shake:0.055,hitstop:0.06,vib:26,whoosh:1.4,hit:1.25,speedFx:true,push:0.5,
+        shake:0.030,hitstop:0.016,vib:18,whoosh:1.4,hit:1.25,speedFx:true,push:0.5,
         flow:{strikeSeg:2,step:'R'}},
-  wave:{dur:0.92,keys:WAVE_KEYS, /* identical to atk1, plus crescent */
+  wave:{dur:0.80,keys:WAVE_KEYS, /* identical to atk1, plus crescent */
         group:[[0,0,0,0],[0.30,0.04,-0.02,-0.10],[0.38,0.05,-0.03,-0.13],
                [0.52,-0.03,0.01,0.32],[0.66,-0.04,0,0.45],[1,-0.02,0,0.40]],
         arc:{at:0.475,dir:1,tilt:-1.12,scale:1.12},
-        shake:0.040,hitstop:0.065,vib:20,whoosh:1.1,hit:1.0,push:0.35,
+        shake:0.022,hitstop:0.014,vib:14,whoosh:1.1,hit:1.0,push:0.35,
         projectileAt:0.475,
         flow:{strikeSeg:2,step:'R'}}
 };
@@ -7519,7 +7551,7 @@ function blockImpactFx(power){
   slashLight.position.set(charWorld[0]+Math.sin(charYaw)*0.8,charWorld[1]+1.35,charWorld[2]+Math.cos(charYaw)*0.8);
   slashLight.intensity=10;
   shakeAmp=Math.max(shakeAmp,0.016);
-  hitstopT=Math.max(hitstopT,0.022);
+  hitstopT=Math.max(hitstopT,0.008);
   sfxClang();vibrate(16);
 }
 function pressBlock(){
@@ -7784,26 +7816,34 @@ function flowOverlay(def,u,t,Ts,hs){
 }
 
 function computePose(t,dt){
-  var walkTgt=(loopAction==='walk'||loopAction==='sprint')?1:0;
-  walkW+=(walkTgt-walkW)*(1-Math.exp(-dt*(walkTgt>walkW?3.4:2.1)));
-  var sprintTgt=(loopAction==='sprint')?1:0;
-  sprintW+=(sprintTgt-sprintW)*(1-Math.exp(-dt*(sprintTgt>sprintW?2.8:2.0)));
-  var phaseRate=7.8+(13.5-7.8)*sprintW;
-  if(walkW>0.003)walkPhase+=dt*phaseRate*(0.25+0.75*walkW);
+  var spdNow=(typeof charSpeed!=='undefined')?charSpeed:0;
+  var walkTgt=spdNow>0.35?1:0;
+  if(walkW<0.04&&walkTgt>0) /* start each bout on a heel strike */
+    walkPhase=Math.PI/2+Math.round((walkPhase-Math.PI/2)/Math.PI)*Math.PI;
+  walkW+=(walkTgt-walkW)*(1-Math.exp(-dt*(walkTgt>walkW?7:6)));
+  var sprintTgt=sstep(6.5,11,spdNow);
+  sprintW+=(sprintTgt-sprintW)*(1-Math.exp(-dt*4.5));
+  /* cadence locked to travel: one gait cycle per cycleLen metres
+     (walk 5.5m/s over 1.65m, sprint 15m/s over 3.20m), so the
+     stance foot travels backward at ground speed — no skating
+     at start, stop, partial joystick, or direction change */
+  var cycleLen=1.65+(3.20-1.65)*sprintW;
+  if(spdNow>0.02)walkPhase+=dt*spdNow*2*Math.PI/cycleLen;
   resetPool(TiP);resetPool(TwP);
   var Ti=TiP.map,Tw=TwP.map,T=Tmap,hips=hipsA,n;
   hiA[0]=hiA[1]=hiA[2]=0;hwA[0]=hwA[1]=hwA[2]=0;
-  idlePose(t,Ti,hiA);
-  walkPose(walkPhase,Tw,hwA,sprintW);
+  if(walkW<0.985)idlePose(t,Ti,hiA);
+  if(walkW>0.015)walkPose(walkPhase,Tw,hwA,sprintW);
+  var weff=walkW<0.015?0:(walkW>0.985?1:walkW);
   for(var pni=0;pni<poseNames.length;pni++){
     n=poseNames[pni];
     var a=Ti[n]||ZERO3,b=Tw[n]||ZERO3;
     var te=T[n]||(T[n]=[0,0,0]);
-    te[0]=a[0]+(b[0]-a[0])*walkW;
-    te[1]=a[1]+(b[1]-a[1])*walkW;
-    te[2]=a[2]+(b[2]-a[2])*walkW;
+    te[0]=a[0]+(b[0]-a[0])*weff;
+    te[1]=a[1]+(b[1]-a[1])*weff;
+    te[2]=a[2]+(b[2]-a[2])*weff;
   }
-  for(var k=0;k<3;k++)hips[k]=hiA[k]+(hwA[k]-hiA[k])*walkW;
+  for(var k=0;k<3;k++)hips[k]=hiA[k]+(hwA[k]-hiA[k])*weff;
   groupOff[0]=rootBase[0];groupOff[1]=rootBase[1];groupOff[2]=rootBase[2];
   rootIdleT=0; /* world travel persists; no glide back */
   var chestYaw=(T.chest?T.chest[1]:0);
@@ -7832,7 +7872,7 @@ function computePose(t,dt){
        Each move's poses, duration and arc are untouched; only
        the overlap between moves changes. */
     var chainAt=(act.name==='atk1'||act.name==='atk2'||act.name==='atk3')
-      ?(def.keys[3][0]+def.keys[4][0])/2:2;
+      ?def.keys[3][0]+(def.keys[4][0]-def.keys[3][0])*0.30:2;
     if(comboQueue>0&&u>chainAt&&
        (act.name==='atk1'||act.name==='atk2'||act.name==='atk3')){
       var idx=comboNext;comboQueue--;
@@ -7848,15 +7888,15 @@ function computePose(t,dt){
       if(act.name==='dodge')finishDodge();
       if(act.name==='block'){var _bb3=$('blockBtn');if(_bb3)_bb3.classList.remove('active');}
       act=null;
-      if(wasAtk)comboWindow=0.6;
+      if(wasAtk)comboWindow=0.85;
     }else{
-      var env=def.flow?(1-sstep((def.flow.plain||def.flow.block)?0.80:0.90,1,u))
+      var env=def.flow?(1-sstep((def.flow.plain||def.flow.block)?0.80:0.86,1,u))
                       :sstep(0,0.045,u)*(1-sstep(0.86,1,u));
       if(def.flow){
         var ss=def.keys[def.flow.strikeSeg][0],
             fe=def.keys[def.flow.strikeSeg+2][0];
         poseRateMul=def.flow.block?(u<0.30?1.35:1.10)
-          :((u>=ss-0.03&&u<=fe)?2.1:(u<ss?1.35:1.2));
+          :((u>=ss-0.03&&u<=fe)?1.7:(u<ss?1.25:1.15));
       }else poseRateMul=1;
       resetPool(TsP);
       var Ts=TsP.map,hs=hsA;
@@ -7884,6 +7924,11 @@ function computePose(t,dt){
           groupOff[0]=rootBase[0]+relA[0];groupOff[1]=relA[1];
           groupOff[2]=rootBase[2]+relA[2];
         }else sampleGroup(def.group,u,groupOff,def.flow);
+        if(act.name==='dodge'&&dodgeRot){
+          var cd=Math.cos(dodgeRot),sd=Math.sin(dodgeRot);
+          var gx=groupOff[0],gz=groupOff[2];
+          groupOff[0]=cd*gx+sd*gz;groupOff[2]=-sd*gx+cd*gz;
+        }
         var gl=Math.hypot(groupOff[0],groupOff[2]);
         if(gl>1.2){groupOff[0]*=1.2/gl;groupOff[2]*=1.2/gl;}
       }
@@ -8069,6 +8114,17 @@ function computePose(t,dt){
     }
   }
 
+  /* steering lean: pelvis rolls into the turn, chest and head
+     lead it, so direction changes read as steps, not a swivel */
+  if(typeof charYawVel!=='undefined'&&walkW>0.05&&!act){
+    var tl=Math.max(-1,Math.min(1,charYawVel*0.22))*walkW;
+    P(T,'hips',0,tl*0.05,tl*0.055);
+    P(T,'chest',0,tl*0.07,tl*0.03);
+    P(T,'head',0,tl*0.10,tl*0.035);
+    P(T,'upperArmR',tl*0.06,0,-tl*0.05);
+    P(T,'upperArmL',-tl*0.06,0,-tl*0.05);
+    hips[0]+=tl*0.02;
+  }
   /* inertia lag: tails / hair / skirt / sash / ears trail the
      torso with two spring layers (roots fast, tips slow) in both
      yaw (horizontal swings) and pitch (overhead chops), so the
@@ -8248,7 +8304,7 @@ function applyPose(pose,dt){
   var f=1-Math.exp(-dt*26),gf=1-Math.exp(-dt*30);
   for(var i=0;i<boneList.length;i++){
     var e=boneList[i];
-    var bf=1-Math.exp(-dt*e.rate*(e.laggy?1:poseRateMul));
+    var bf=1-Math.exp(-dt*e.rate*(e.laggy?Math.sqrt(poseRateMul):poseRateMul));
     var target=pose.T[e.name]||ZERO3,cur=e.cur;
     cur[0]+=(target[0]-cur[0])*bf;
     cur[1]+=(target[1]-cur[1])*bf;
@@ -8280,7 +8336,7 @@ function applyPose(pose,dt){
 
 function arcPose(m,delay,gain,u,sweep,fade){
   var uu=clamp01((u-delay)/(1-delay));
-  m.visible=uu>0;
+  m.visible=false; /* ring arc replaced by the blade trail below */
   m.position.set(charWorld[0]+Math.sin(charYaw)*0.44,
     charWorld[1]+1.33,charWorld[2]+Math.cos(charYaw)*0.44);
   m.rotation.order='YXZ';
@@ -8303,11 +8359,87 @@ function updateArc(dt){
   slashLight.intensity=36*fade;
 }
 
+/* Blade trail: a ribbon swept by the katana itself. Inner and
+   tip points are read from the katana bone's world matrix
+   (tip local (0,-0.689,0.625) measured from the rig), so the
+   pink trail is the blade's true trajectory by construction:
+   horizontal slash sweeps horizontally, backhand reverses,
+   overhead chop falls top-to-bottom, in both cameras, with
+   no detached or reversed arc. Samples live 0.24s. */
+var TRAIL_N=30,trailPool=[],trailCount=0;
+for(var tpi=0;tpi<TRAIL_N;tpi++)
+  trailPool.push({inner:new THREE.Vector3(),tip:new THREE.Vector3(),age:9});
+var trailPos=new Float32Array(TRAIL_N*2*3),
+    trailCol=new Float32Array(TRAIL_N*2*3);
+var trailGeo=new THREE.BufferGeometry();
+trailGeo.setAttribute('position',new THREE.BufferAttribute(trailPos,3));
+trailGeo.setAttribute('color',new THREE.BufferAttribute(trailCol,3));
+(function(){
+  var idx=[];
+  for(var i=0;i<TRAIL_N-1;i++){
+    var a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);
+  }
+  trailGeo.setIndex(idx);
+})();
+var bladeTrail=new THREE.Mesh(trailGeo,new THREE.MeshBasicMaterial({
+  vertexColors:true,transparent:true,depthWrite:false,
+  side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
+bladeTrail.frustumCulled=false;bladeTrail.renderOrder=6;
+bladeTrail.visible=false;scene.add(bladeTrail);
+var _tipLocal=new THREE.Vector3(0,-0.689,0.625),
+    _innerLocal=new THREE.Vector3(0,-0.21,0.19),
+    _tv1=new THREE.Vector3(),_tv2=new THREE.Vector3();
+function updateBladeTrail(dt){
+  var i,s;
+  for(i=0;i<trailCount;i++)trailPool[i].age+=dt;
+  while(trailCount>0&&trailPool[0].age>0.24){
+    var old=trailPool.shift();old.age=9;trailPool.push(old);trailCount--;
+  }
+  var swinging=false;
+  if(act&&foxLoaded&&bones.katana){
+    var u=act.t/act.def.dur;
+    if(act.def.arc&&act.def.flow){
+      var ss=act.def.keys[act.def.flow.strikeSeg][0],
+          fe=act.def.keys[act.def.flow.strikeSeg+2][0];
+      swinging=u>=ss-0.05&&u<=fe+0.04;
+    }else if(act.name==='draw')swinging=u>0.45&&u<0.92;
+  }
+  if(swinging){
+    bones.katana.updateWorldMatrix(true,false);
+    _tv1.copy(_innerLocal).applyMatrix4(bones.katana.matrixWorld);
+    _tv2.copy(_tipLocal).applyMatrix4(bones.katana.matrixWorld);
+    var last=trailCount>0?trailPool[trailCount-1]:null;
+    if(!last||last.tip.distanceToSquared(_tv2)>0.0009){
+      if(trailCount>=TRAIL_N){
+        var o2=trailPool.shift();o2.age=9;trailPool.push(o2);trailCount--;
+      }
+      s=trailPool[trailCount++];
+      s.inner.copy(_tv1);s.tip.copy(_tv2);s.age=0;
+    }else if(last){last.inner.copy(_tv1);last.tip.copy(_tv2);last.age=0;}
+  }
+  if(trailCount<2){bladeTrail.visible=false;return;}
+  bladeTrail.visible=true;
+  for(i=0;i<trailCount;i++){
+    s=trailPool[i];
+    var head=trailCount>1?i/(trailCount-1):1;
+    var a=Math.max(0,1-s.age/0.24)*(0.25+0.75*head);
+    trailPos[i*6]=s.inner.x;trailPos[i*6+1]=s.inner.y;trailPos[i*6+2]=s.inner.z;
+    trailPos[i*6+3]=s.tip.x;trailPos[i*6+4]=s.tip.y;trailPos[i*6+5]=s.tip.z;
+    trailCol[i*6]=0.85*a*0.7;trailCol[i*6+1]=0.20*a*0.7;trailCol[i*6+2]=0.38*a*0.7;
+    trailCol[i*6+3]=1.15*a;trailCol[i*6+4]=0.55*a;trailCol[i*6+5]=0.72*a;
+  }
+  trailGeo.attributes.position.needsUpdate=true;
+  trailGeo.attributes.color.needsUpdate=true;
+  trailGeo.setDrawRange(0,(trailCount-1)*6);
+}
+
 /* ---------- camera modes ---------- */
 var mode='show';
 var blend=0,blendTarget=0;
+var camPull=0,camTsm=1,camInit=false;
+var prevShowPos=null,prevLook=null; /* smoothed TP camera */
 var azimuth=0,azimuthTarget=null,polar=1.32,
-    dist=(window.innerWidth<window.innerHeight)?6.4:4.7;
+    dist=(window.innerWidth<window.innerHeight)?6.4:5.3;
 var yaw=Math.PI,pitch=-0.05;
 var lastInteract=performance.now();
 var hint=document.getElementById('hint');
@@ -8331,7 +8463,7 @@ bindPress(fpBtn,function(){
   if(mode==='show'){
     mode='fp';blendTarget=1;yaw=charYaw;pitch=-0.05;
     fpBtn.textContent='角色展示';fpBtn.classList.add('active');
-    hint.textContent='搖桿移動 · 拖曳轉頭 · 低頭看身體 · 普攻三連';hint.style.opacity='1';
+    hint.textContent='第一人稱只看手與刀 · 拖曳轉頭 · 普攻三連';hint.style.opacity='1';
     for(var k in viewBtns)if(viewBtns[k])viewBtns[k].style.display='none';
   }else{
     mode='show';blendTarget=0;azimuth=charYaw+Math.PI;polar=1.32;
@@ -8478,7 +8610,7 @@ var shadowSteps=softGL?[1024,1024,1024,1024,1024,1024,1024,1024]
   :(coarsePointer?[3072,2048,2048,1536,1024,1024,1024,1024]
     :(startDPR<=1.05?[4096,2048,2048,1024,1024,1024,1024,1024]
                      :[4096,4096,4096,2048,2048,1024,1024,1024]));
-var ghostSteps=coarsePointer?[2,2,2,1,1,1,1,1]:[4,4,3,3,2,2,2,2];
+var ghostSteps=coarsePointer?[1,1,1,1,1,1,1,1]:[3,3,2,2,2,2,2,2];
 var shadowEverySteps=[1,1,1,1,2,2,2,2];
 var tierIdx=0,shadowEvery=1,shadowDirty=true;
 var perfStats={calls:0,triangles:0,frameMs:16.7};
@@ -8531,21 +8663,21 @@ function adapt(now,dtMs){
   if(!evalStart)evalStart=now;
   evalAcc+=dtMs;evalN++;
   if(dtMs>24)evalSlow++;
-  if(now-evalStart<450)return;
+  if(now-evalStart<360)return;
   var avg=evalAcc/Math.max(1,evalN);
   var slowFrac=evalSlow/Math.max(1,evalN);
   evalAcc=0;evalN=0;evalSlow=0;evalStart=now;
-  if(avg>19.5&&slowFrac>0.3&&tierIdx<dprSteps.length-1){
+  if(avg>18.8&&slowFrac>0.25&&tierIdx<dprSteps.length-1){
     /* below ~51fps: step down now, two steps if far below */
     if(now-lastUpAt<6000){ceilTier=tierIdx+1;ceilUntil=now+45000;}
-    tierIdx=Math.min(dprSteps.length-1,tierIdx+(avg>27?2:1));
+    tierIdx=Math.min(dprSteps.length-1,tierIdx+(avg>26?2:1));
     applyTier(tierIdx);
-    goodWindows=0;adaptCooldownUntil=now+900;
+    goodWindows=0;adaptCooldownUntil=now+700;
   }else if(avg<17.2&&tierIdx>0){
     /* locked at refresh rate: probe one tier up, slowly */
     goodWindows++;
     var ceil=(now<ceilUntil)?ceilTier:0;
-    if(goodWindows>=6&&tierIdx-1>=ceil){
+    if(goodWindows>=5&&tierIdx-1>=ceil){
       tierIdx--;applyTier(tierIdx);
       lastUpAt=now;goodWindows=0;adaptCooldownUntil=now+2500;
     }
@@ -8553,15 +8685,16 @@ function adapt(now,dtMs){
 }
 
 /* ---------- loop ----------
-   Fixed 120Hz simulation steps with an accumulator: 60Hz and
-   120Hz displays both divide evenly (2 or 1 steps per frame),
-   so action timing, bone smoothing and the lag/bust springs
-   advance in identical increments every frame instead of
-   juddering with rAF jitter. Durations and rhythm are exactly
-   as tuned; only the sampling is even. Backlog beyond 6 steps
-   is dropped (brief slow-motion under extreme load rather
-   than a spiral of catch-up steps). */
-var STEP=1/120,acc=0,lastNow=performance.now(),elapsed=0,frameNo=0;
+   One simulation advance per displayed frame, using the real
+   frame interval (clamped, substepped only for spring
+   stability). The old fixed-120Hz accumulator rendered poses
+   sampled 1-or-3 steps apart whenever the display rate was
+   not an exact divisor, which read as judder even at a
+   steady frame rate; advancing by the true interval keeps
+   motion even on 60/90/120Hz and halves pose CPU at 60fps.
+   All smoothing is exponential (frame-rate independent) and
+   pose sampling is time-based, so rhythm is unchanged. */
+var lastNow=performance.now(),elapsed=0,frameNo=0;
 var showPos=new THREE.Vector3(),eyePos=new THREE.Vector3(),
     lookTarget=new THREE.Vector3(0,1.08,0),
     qShow=new THREE.Quaternion(),qFp=new THREE.Quaternion(),
@@ -8581,21 +8714,21 @@ function animate(now){
   var frameMs=now-lastNow;lastNow=now;
   if(!isFinite(frameMs)||frameMs<0)frameMs=16.7;
   adapt(now,frameMs);
-  acc+=Math.min(frameMs/1000,0.05);
-  var steps=0;
-  while(acc>=STEP&&steps<6){
-    acc-=STEP;steps++;
-    /* hitstop: freeze animation briefly on strike,
-       camera shake and decays keep running */
-    var dt=STEP*timeScale;
-    if(hitstopT>0){hitstopT-=STEP;dt=0;}
-    elapsed+=dt;
-    try{step(dt,STEP,now);}catch(e){showErr('錯誤：'+e.message);}
+  var frameDt=Math.max(0.001,Math.min(frameMs/1000,0.033));
+  var scale=timeScale;
+  /* hitstop is a brief slow dip (22% speed for ~15-30ms),
+     never a frozen frame: the blade keeps travelling through
+     the strike and the combo never feels stuck */
+  if(hitstopT>0){hitstopT-=frameDt;scale*=0.22;}
+  var simDt=frameDt*scale;
+  var steps=Math.max(1,Math.min(3,Math.ceil(simDt/(1/90))));
+  var h=simDt/steps;
+  for(var si2=0;si2<steps;si2++){
+    elapsed+=h;
+    try{step(h,frameDt/steps,now);}catch(e){showErr('錯誤：'+e.message);}
   }
-  if(steps>=6)acc=0;
-  /* sky/petals/fireflies/water/flicker once per rendered
-     frame, not once per 120Hz sim step */
-  if(steps>0)updateWorld(steps*STEP,elapsed);
+  /* sky/petals/fireflies/water/flicker once per rendered frame */
+  updateWorld(frameDt,elapsed);
   frameNo++;
   /* Shadow map: casters are static and the moon light only
      translates with the player, so the depth pass is only
@@ -8632,7 +8765,7 @@ function step(dt,rawDt,now){
   }
   var pose=computePose(elapsed,Math.max(dt,0.0001));
   if(dt>0)applyPose(pose,dt);
-  updateArc(dt);
+  updateArc(dt);updateBladeTrail(dt);
   updateShocks(dt);updateSparks(dt);updateProjectile(dt);updateGhosts(dt);
   speedFx*=Math.exp(-rawDt*2.2);
   updateSpeedLines(rawDt,Math.max(sprintW*walkW,speedFx));
@@ -8657,14 +8790,24 @@ function step(dt,rawDt,now){
   if(Math.abs(blendTarget-blend)<0.001)blend=blendTarget;
   var ease=blend*blend*(3-2*blend);
 
-  /* showcase camera; combo finisher / heavy pushes in */
-  var effDist=Math.max(1.4,dist-pushAmp*0.55);
+  /* attack camera envelope: swings pull the camera BACK and
+     widen the view instead of pushing in, so her head stays
+     in the lower half of the frame through every slash —
+     windup, lunge and follow-through included */
+  var pullTgt=0;
+  if(act){
+    pullTgt=(act.name==='atk1'||act.name==='atk2'||act.name==='atk3'||
+      act.name==='heavy'||act.name==='dash'||act.name==='wave')?1:
+      ((act.name==='jump'||act.name==='dodge')?0.55:0.3);
+  }
+  camPull+=(pullTgt-camPull)*(1-Math.exp(-rawDt*(pullTgt>camPull?8:5)));
+  var effDist=Math.max(act?3.6:1.4,dist+pushAmp*0.9+camPull*0.85);
   showPos.set(
     charWorld[0]+Math.sin(azimuth)*Math.sin(polar)*effDist,
     charPos[1]+0.55+Math.cos(polar)*effDist,
     charWorld[2]+Math.cos(azimuth)*Math.sin(polar)*effDist);
   if(showPos.y<charPos[1]+0.35)showPos.y=charPos[1]+0.35;
-  lookTarget.set(charWorld[0],charPos[1]+1.08+groupOffCur[1]*0.5,charWorld[2]);
+  lookTarget.set(charWorld[0],charPos[1]+1.28+groupOffCur[1]*0.35,charWorld[2]);
   /* camera collision: walk the ray from her head to the desired
      camera spot; stop short of the first collider / perimeter so
      backing into a lantern, pillar or wall pulls the camera in
@@ -8686,39 +8829,49 @@ function step(dt,rawDt,now){
       }
       if(hit){camT=Math.max(0.18,(ci2-1)/10);break;}
     }
-    if(camT<1){
-      showPos.x=lookTarget.x+(showPos.x-lookTarget.x)*camT;
-      showPos.z=lookTarget.z+(showPos.z-lookTarget.z)*camT;
-      showPos.y=lookTarget.y+(showPos.y-lookTarget.y)*camT;
+    /* smooth the quantised collision distance (fast in, slow
+       out) so passing a lantern never pops the camera */
+    camTsm+=(camT-camTsm)*(1-Math.exp(-rawDt*(camT<camTsm?22:8)));
+    if(camTsm<0.999){
+      showPos.x=lookTarget.x+(showPos.x-lookTarget.x)*camTsm;
+      showPos.z=lookTarget.z+(showPos.z-lookTarget.z)*camTsm;
+      showPos.y=lookTarget.y+(showPos.y-lookTarget.y)*camTsm;
     }
     var camGround=groundHeight(showPos.x,showPos.z)+0.30;
     if(showPos.y<camGround)showPos.y=camGround;
   }
+  /* critically-damped follow: camera and aim track her lunge
+     in sync without per-frame jitter or lagging behind */
+  if(!prevShowPos){prevShowPos=showPos.clone();prevLook=lookTarget.clone();}
+  var ck=1-Math.exp(-rawDt*24),lk=1-Math.exp(-rawDt*26);
+  prevShowPos.lerp(showPos,ck);prevLook.lerp(lookTarget,lk);
+  showPos.copy(prevShowPos);lookTarget.copy(prevLook);
   mLook.lookAt(showPos,lookTarget,UP);
   qShow.setFromRotationMatrix(mLook);
 
-  /* first-person camera at her head, set a little higher and
-     further back than the eyes so looking down frames the
-     chest, lower body and katana together (and the soft bust
-     bounce reads against the steadier camera); follows
-     dodge/dash/jump offsets, turn, walk bob and a share of
-     torso twist. The head-clearing discard radius below is
-     kept tight — just enough for face/hair/chin, never
-     reaching the chest — and the near plane pulls in so
-     nothing of the body is clipped away. */
-  eyePos.set(charWorld[0]-Math.sin(charYaw)*0.02,
-    charPos[1]+1.67+groupOffCur[1]+hipsCur[1]*0.75,
-    charWorld[2]-Math.cos(charYaw)*0.02);
-  euler.set(pitch,yaw+Math.PI+groupYaw+chestYawCur*0.30*ease,0);
+  /* first person shows ONLY the sword arm, hand, blade and
+     trail (body/head/hair/tails are discarded in the fox
+     shader by skin-weight, see aKeep). The eye sits at head
+     height and pulls back/up a little through a swing while
+     tilting down slightly, so the whole arc — windup entry,
+     sweep, follow-through exit — stays inside the frame with
+     the hand never clipped by the near plane. */
+  var eyeBack=0.02+camPull*0.42;
+  eyePos.set(charWorld[0]-Math.sin(charYaw)*eyeBack,
+    charPos[1]+1.67+camPull*0.10+groupOffCur[1]+hipsCur[1]*0.75,
+    charWorld[2]-Math.cos(charYaw)*eyeBack);
+  euler.set(pitch-camPull*0.10,yaw+Math.PI+groupYaw+chestYawCur*0.18*ease,0);
   qFp.setFromEuler(euler);
 
   camera.position.lerpVectors(showPos,eyePos,ease);
   camera.quaternion.slerpQuaternions(qShow,qFp,ease);
   if(shakeAmp>0.0005){
-    camera.position.x+=(Math.random()-0.5)*2*shakeAmp;
-    camera.position.y+=(Math.random()-0.5)*2*shakeAmp;
+    /* smooth two-tone shake, not per-frame random jitter */
+    camera.position.x+=shakeAmp*(Math.sin(elapsed*83)+0.6*Math.sin(elapsed*131));
+    camera.position.y+=shakeAmp*(Math.cos(elapsed*97)+0.6*Math.sin(elapsed*149));
   }
-  var fov=aspectFov(42,60,66,11)+ease*24+sprintW*walkW*4-pushAmp*3;
+  var fov=aspectFov(42,60,66,11)+ease*24+sprintW*walkW*4+
+    camPull*(3+4*ease);
   var near=0.05-ease*0.032;
   if(Math.abs(fov-lastFov)>0.001||Math.abs(near-lastNear)>0.0001){
     camera.fov=fov;camera.near=near;
@@ -8726,8 +8879,7 @@ function step(dt,rawDt,now){
     lastFov=fov;lastNear=near;
   }
 
-  var down=Math.max(0,Math.min(1,-pitch/1.1));
-  foxUniform.value=ease*(0.27-down*0.045);
+  foxUniform.value=ease; /* FP body-hide amount (aKeep discard) */
   blobShadow.position.set(charWorld[0],
     groundHeight(charWorld[0],charWorld[2])+0.03,charWorld[2]);
   var blobS=1-Math.min(0.45,Math.max(0,charWorld[1]-
@@ -8744,7 +8896,9 @@ function step(dt,rawDt,now){
    ============================================================ */
 var joyVec=[0,0],keyVec=[0,0],sprintOn=false,shiftDown=false;
 var tourVel=[0,0]; /* smoothed tour velocity (accel/decel) */
-var jumpDir=[0,-1],jumpSpeed=0,moveMag=0,moveDir=[0,-1];
+var jumpDir=[0,-1],jumpSpeed=0,jumpVel=[0,0],moveMag=0,moveDir=[0,-1];
+var charSpeed=0,charYawVel=0; /* actual travel speed / turn rate for gait+lean */
+var faceYawTarget=null,dodgeRot=0; /* smooth attack facing / dodge direction */
 /* round 16: reused scratch arrays — inputVec/worldMoveDir run
    every 120Hz sim step and previously allocated two arrays
    per step. Callers only read the values immediately (btnJump
@@ -8868,27 +9022,58 @@ function updateMovement(dt){
     charPos[1]+=(tgy-charPos[1])*Math.min(1,dt*7);
     charWorld[0]=charPos[0];charWorld[2]=charPos[2];
     charWorld[1]=charPos[1]-camH;
+    charSpeed=Math.hypot(tourVel[0],tourVel[1]);
     return;
   }
   var dir=worldMoveDir();
   var moving=moveMag>0.14;
   var sprinting=sprintOn||shiftDown;
+  var prevYaw=charYaw;
   if(mode==='fp')charYaw=angleLerp(charYaw,yaw,dt*14);
   if(act){
-    tourVel[0]=0;tourVel[1]=0;
-    if(act.name==='jump'&&jumpSpeed>0){
-      charPos[0]+=jumpDir[0]*jumpSpeed*dt;
-      charPos[2]+=jumpDir[1]*jumpSpeed*dt;
-      collide();
+    if(faceYawTarget!==null&&mode!=='fp'){
+      charYaw=angleLerp(charYaw,faceYawTarget,dt*9);
+      var fd=Math.abs((faceYawTarget-charYaw)%(Math.PI*2));
+      if(fd<0.03||fd>Math.PI*2-0.03)faceYawTarget=null;
     }
-    /* attacks / dodge travel through root motion (groupOff) */
+    if(act.name==='jump'){
+      /* keep the run's momentum through the jump, slight air steer */
+      if(moving){
+        var jk=1-Math.exp(-dt*1.4),jcap=Math.max(5.5,Math.min(9.5,
+          Math.hypot(jumpVel[0],jumpVel[1])));
+        jumpVel[0]+=(dir[0]*jcap-jumpVel[0])*jk;
+        jumpVel[1]+=(dir[1]*jcap-jumpVel[1])*jk;
+      }
+      charPos[0]+=jumpVel[0]*dt;charPos[2]+=jumpVel[1]*dt;
+      collide();
+      tourVel[0]=jumpVel[0];tourVel[1]=jumpVel[1];
+    }else{
+      /* entry momentum slides out under the root motion instead
+         of stopping dead the frame the attack starts */
+      if(Math.abs(tourVel[0])>0.02||Math.abs(tourVel[1])>0.02){
+        charPos[0]+=tourVel[0]*dt;charPos[2]+=tourVel[1]*dt;
+        collide();
+      }
+      var decay=Math.exp(-dt*5.5);
+      tourVel[0]*=decay;tourVel[1]*=decay;
+    }
+    charSpeed=Math.hypot(tourVel[0],tourVel[1]);
   }else{
-    if(moving&&mode!=='fp')
-      charYaw=angleLerp(charYaw,Math.atan2(dir[0],dir[1]),dt*11);
-    /* walk 5.5 / sprint 15, velocity eased like the tour build so
-       starts, stops and turns glide instead of snapping */
-    var tspeed=moving?(sprinting?15:5.5)*Math.min(1,moveMag*1.2):0;
-    var vk=1-Math.exp(-dt*(tspeed>0?7.5:10));
+    faceYawTarget=null;
+    var turnFactor=1;
+    if(moving&&mode!=='fp'){
+      var wantYaw=Math.atan2(dir[0],dir[1]);
+      var yawDiff=(wantYaw-charYaw)%(Math.PI*2);
+      if(yawDiff>Math.PI)yawDiff-=Math.PI*2;
+      if(yawDiff<-Math.PI)yawDiff+=Math.PI*2;
+      charYaw=angleLerp(charYaw,wantYaw,dt*10);
+      /* sharp reversals slow, pivot, then accelerate out */
+      turnFactor=Math.max(0.32,Math.min(1,0.55+0.45*Math.cos(yawDiff)));
+    }
+    /* walk 5.5 / sprint 15, velocity eased so starts, stops and
+       turns glide; response is fast enough to feel immediate */
+    var tspeed=moving?(sprinting?15:5.5)*Math.min(1,moveMag*1.2)*turnFactor:0;
+    var vk=1-Math.exp(-dt*(tspeed>0?9:11));
     tourVel[0]+=(dir[0]*tspeed-tourVel[0])*vk;
     tourVel[1]+=(dir[1]*tspeed-tourVel[1])*vk;
     if(Math.abs(tourVel[0])>0.01||Math.abs(tourVel[1])>0.01){
@@ -8897,10 +9082,16 @@ function updateMovement(dt){
       collide();
     }
     var spd=Math.hypot(tourVel[0],tourVel[1]);
+    charSpeed=spd;
     loopAction=spd>7?'sprint':(spd>0.4?'walk':'idle');
   }
+  var yawDelta=(charYaw-prevYaw)%(Math.PI*2);
+  if(yawDelta>Math.PI)yawDelta-=Math.PI*2;
+  if(yawDelta<-Math.PI)yawDelta+=Math.PI*2;
+  charYawVel+=(yawDelta/Math.max(dt,0.001)-charYawVel)*
+    (1-Math.exp(-dt*10));
   var gy=groundHeight(charPos[0],charPos[2]);
-  charPos[1]+=(gy-charPos[1])*Math.min(1,dt*11);
+  charPos[1]+=(gy-charPos[1])*Math.min(1,dt*18);
   if(Math.abs(gy-charPos[1])<0.002)charPos[1]=gy;
 }
 
@@ -8935,23 +9126,32 @@ joyEl.addEventListener('pointercancel',joyEnd);
 
 function faceInput(){
   var dir=worldMoveDir();
+  /* turn into the attack over the windup instead of snapping
+     85% of the way in one frame */
   if(moveMag>0.14&&mode!=='fp')
-    charYaw=angleLerp(charYaw,Math.atan2(dir[0],dir[1]),0.85);
+    faceYawTarget=Math.atan2(dir[0],dir[1]);
   return dir;
 }
 bindPress($('btnAtk'),function(){faceInput();pressAttack();});
 bindPress($('btnJump'),function(){
   if(act)return;
   var dir=faceInput();
-  if(moveMag>0.14){jumpDir=[dir[0],dir[1]];
-    jumpSpeed=(sprintOn||shiftDown)?7.5:3.6;}
-  else{jumpDir=[Math.sin(charYaw),Math.cos(charYaw)];jumpSpeed=0;}
+  jumpVel=[tourVel[0],tourVel[1]];
+  var jv=Math.hypot(jumpVel[0],jumpVel[1]);
+  if(jv>9.5){jumpVel[0]*=9.5/jv;jumpVel[1]*=9.5/jv;}
+  else if(jv<0.4&&moveMag>0.14){jumpVel=[dir[0]*2.6,dir[1]*2.6];}
   startAct('jump');
 });
 function pressDodge(){
+  hitstopT=0; /* cancel now, never after a freeze */
   var dir=worldMoveDir();
-  if(moveMag>0.14&&mode!=='fp')
-    charYaw=Math.atan2(-dir[1],dir[0]); /* side-step toward input */
+  /* travel toward the input without snapping her facing:
+     rotate the dodge root motion in character space instead */
+  dodgeRot=0;
+  if(moveMag>0.14){
+    var lateral=Math.atan2(Math.cos(charYaw),-Math.sin(charYaw));
+    dodgeRot=Math.atan2(dir[0],dir[1])-lateral;
+  }
   if(act&&act.name==='dodge')return;
   comboQueue=0;comboNext=1;comboWindow=0;
   blockHeld=false;
@@ -8969,7 +9169,7 @@ bindPress($('btnView'),function(){
   if(mode==='show'){
     mode='fp';blendTarget=1;yaw=charYaw;pitch=-0.05;
     if(_bv){_bv.textContent='第三人稱';_bv.classList.add('active');}
-    hint.textContent='拖曳轉頭 · 低頭看身體 · 左搖桿移動 · 攻擊三連';
+    hint.textContent='第一人稱只看手與刀 · 拖曳轉頭 · 左搖桿移動 · 攻擊三連';
   }else{
     mode='show';blendTarget=0;azimuth=charYaw+Math.PI;polar=1.32;
     if(_bv){_bv.textContent='第一人稱';_bv.classList.remove('active');}
