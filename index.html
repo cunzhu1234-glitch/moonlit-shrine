@@ -77,6 +77,12 @@
   #loadBar{height:4px;margin-top:6px;border:1px solid rgba(255,255,255,.4);border-radius:3px;
     background:rgba(10,8,22,.65);overflow:hidden}
   #loadFill{height:100%;width:0%;background:linear-gradient(90deg,#ff5f8f,#ffd166)}
+  #loadRetry{display:none;pointer-events:auto;margin-top:8px;
+    padding:7px 16px;border-radius:999px;cursor:pointer;
+    color:#ffeef3;font-size:12.5px;letter-spacing:.06em;
+    text-shadow:0 1px 3px #000;touch-action:manipulation;
+    background:radial-gradient(circle at 38% 30%,rgba(214,64,110,.66),rgba(90,16,44,.72));
+    border:1px solid rgba(255,190,212,.5)}
   #err{position:fixed;z-index:10;left:calc(env(safe-area-inset-left,0px) + 10px);
     top:calc(env(safe-area-inset-top,0px) + 44px);max-width:min(78dvw,420px);
     display:none;padding:8px 10px;
@@ -176,8 +182,9 @@
 <div id="flash"></div>
 <div id="quality"></div>
 <div id="hint">左搖桿移動 · 拖曳轉視角 · 右下攻擊／跳躍／閃避</div>
-<div id="loading"><span id="loadText">九尾妖狐角色載入中…</span>
-  <div id="loadBar"><div id="loadFill"></div></div></div>
+<div id="loading"><span id="loadText">神社場景建立中… 0%</span>
+  <div id="loadBar"><div id="loadFill"></div></div>
+  <button id="loadRetry" type="button">重新載入角色</button></div>
 <div id="joy"><div id="joyKnob"></div></div>
 <div id="actBtns">
   <button id="btnSprint">衝刺</button>
@@ -292,12 +299,41 @@ window.addEventListener('orientationchange',function(){
 "use strict";
 /* heavy scene build deferred past DOMContentLoaded so the page
    itself loads immediately; the loading note covers the build */
-function initScene(){
+async function initScene(){
 if(window.__shrineInit)return; /* never build/listen twice */
 window.__shrineInit=true;
 var errBox=document.getElementById('err');
 function showErr(m){errBox.style.display='block';errBox.textContent=m;}
 window.addEventListener('error',function(e){showErr('錯誤：'+(e.message||e.type));});
+window.addEventListener('unhandledrejection',function(e){
+  showErr('錯誤：'+((e.reason&&e.reason.message)||e.reason||'未知錯誤'));});
+/* Staged build: the shrine is built in slices and a real frame is
+   painted between slices, so the scene is on screen within the
+   first moments instead of a black page held hostage by one giant
+   synchronous build (which also starved the character download's
+   progress callbacks on iPhone). The character load only starts
+   after the finished scene has rendered a few frames. */
+var loadTextEl=document.getElementById('loadText');
+var loadFillEl=document.getElementById('loadFill');
+var loadRetryEl=document.getElementById('loadRetry');
+var previewGround=null;
+function yieldFrame(){
+  return new Promise(function(res){
+    var done=false;
+    function fin(){if(!done){done=true;res();}}
+    requestAnimationFrame(function(){requestAnimationFrame(fin);});
+    setTimeout(fin,150); /* hidden tab: rAF pauses, build must not */
+  });
+}
+function previewFrame(pct){
+  loadTextEl.textContent='神社場景建立中… '+pct+'%';
+  loadFillEl.style.width=pct+'%';
+  try{
+    if(pct>=48)renderer.shadowMap.needsUpdate=true;
+    renderer.render(scene,camera); /* direct: no composer yet */
+  }catch(e){/* a preview hiccup must not stop the build */}
+  return yieldFrame();
+}
 
 /* ============================================================
    Reserved for the enemy phase (next stage): enemy hitstun,
@@ -329,9 +365,13 @@ var coarsePointer=false;
 try{coarsePointer=!!(window.matchMedia&&
   matchMedia('(pointer: coarse)').matches);}catch(e){}
 var isDesktop=!coarsePointer&&viewW>900;
-/* start sharp but capped: touch devices at DPR 2 (heat/battery),
-   desktop up to 3; adaptive tiers only step down from there */
-var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.7:3);
+/* Safe boot: touch starts at DPR 1.5 (the old 1.7 start plus the
+   half-float MSAA composer could black-screen iPhone Safari before
+   the first frame ever painted); once the scene + character are
+   running cleanly the adaptive ladder steps back up to 1.7.
+   Desktop starts at its cap as before. */
+var targetDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.7:3);
+var startDPR=coarsePointer?Math.min(targetDPR,1.5):targetDPR;
 var renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,stencil:false,
   powerPreference:'high-performance'});}
@@ -340,7 +380,7 @@ var softGL=false;
 try{var dbg=renderer.getContext().getExtension('WEBGL_debug_renderer_info');
   var rname=dbg?String(renderer.getContext().getParameter(dbg.UNMASKED_RENDERER_WEBGL)):'';
   softGL=/swiftshader|software|llvmpipe/i.test(rname);}catch(e){}
-if(softGL)startDPR=1;
+if(softGL){startDPR=1;targetDPR=1;}
 renderer.setPixelRatio(startDPR);
 renderer.setSize(viewW,viewH,false); /* CSS stretches canvas to stage */
 renderer.shadowMap.enabled=true;
@@ -356,10 +396,19 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.04;
 if('outputColorSpace' in renderer)renderer.outputColorSpace=THREE.SRGBColorSpace;
 document.getElementById('stage').appendChild(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost',function(e){
+  e.preventDefault();
+  showErr('顯示內容被系統回收（記憶體不足），請重新整理頁面再試。');
+  loadTextEl.textContent='畫面中斷，請重新整理頁面';
+  document.getElementById('loading').style.display='block';
+  loadRetryEl.textContent='重新整理頁面';
+  loadRetryEl.style.display='inline-block';
+  loadRetryEl.onclick=function(){location.reload();};
+});
 var maxAniso=Math.min(renderer.capabilities.getMaxAnisotropy(),softGL?4:16);
 /* shadow resolution by device class: desktop high, touch
    medium, software GL low (adaptive tiers step down from here) */
-var shadowSize=softGL?1024:(coarsePointer?3072:4096);
+var shadowSize=softGL?1024:(coarsePointer?2048:4096); /* touch steps up to 3072 via tiers */
 function qualityText(dpr,extra){
   document.getElementById('quality').textContent=
     '月夜神社 · 建築群巡覽 · DPR '+dpr.toFixed(2)+(extra||'')+' · 陰影 '+shadowSize;
@@ -466,6 +515,11 @@ try{
     if(THREE.OutputPass)composer.addPass(new THREE.OutputPass());
   }
 }catch(e){composer=null;sharpenPass=null;}
+/* touch: direct rendering first; the bloom/sharpen composer only
+   joins after the character is in and ~4s of frames rendered fine,
+   and a black-frame check can still kick it back out (see animate) */
+var composerReady=!coarsePointer,composerStable=0,blackCheckAt=45,
+    renderErrShown=false;
 function syncComposer(dpr){
   if(!composer)return;
   composer.setPixelRatio(dpr);
@@ -610,6 +664,14 @@ var skyDome=new THREE.Mesh(new THREE.SphereGeometry(190,40,24),
 }));
 skyDome.renderOrder=-1;skyDome.frustumCulled=false;
 scene.add(skyDome);
+/* temporary underlay so the very first painted frame is a moonlit
+   scene, not black; hidden again once the real precinct exists */
+previewGround=new THREE.Mesh(new THREE.CircleGeometry(95,48),
+  new THREE.MeshBasicMaterial({color:0x182238}));
+previewGround.rotation.x=-Math.PI/2;previewGround.position.y=-0.06;
+scene.add(previewGround);
+camera.position.set(0,2.3,51.5);camera.lookAt(0,2.0,-20);
+await previewFrame(10);
 /* star field: one Points draw, four magnitude layers (dense
    far micro-stars, mid stars, bright stars, a rare few with a
    soft diffraction cross). Round 9 widened the magnitude
@@ -1824,11 +1886,26 @@ var copperPBR=pbrTex(256,256,1313,function(g,hg,w,h){
   speckle(hg,w,h,2600,['#5e5e5e','#bcbcbc'],0.5,2.0);
   grain(g,w,h,0,0.055);
 },3,1,1.6,0.52,0.4);
+await previewFrame(32); /* procedural PBR textures done */
 function phys(pbr,opts){
-  var m=new THREE.MeshPhysicalMaterial(Object.assign({
+  opts=opts||{};
+  if(coarsePointer){
+    /* safe path on touch: standard PBR (same maps/normals/env),
+       no clearcoat/sheen shader layers — those plus many lights
+       are the classic iPhone black-screen / compile-stall combo.
+       Desktop keeps the full physical lacquer. */
+    var o={map:pbr.map,normalMap:pbr.normalMap,
+      roughnessMap:pbr.roughnessMap,roughness:1,metalness:0};
+    ['color','metalnessMap','roughness','metalness','envMapIntensity',
+     'side','transparent','opacity','emissive','emissiveMap',
+     'emissiveIntensity','alphaMap','bumpMap','bumpScale','aoMap',
+     'flatShading','depthWrite'].forEach(function(k){
+      if(opts[k]!==undefined)o[k]=opts[k];});
+    return new THREE.MeshStandardMaterial(o);
+  }
+  return new THREE.MeshPhysicalMaterial(Object.assign({
     map:pbr.map,normalMap:pbr.normalMap,roughnessMap:pbr.roughnessMap,
-    roughness:1,metalness:0},opts||{}));
-  return m;
+    roughness:1,metalness:0},opts));
 }
 var MAT={
   verm:phys(vermPBR,{clearcoat:0.30,clearcoatRoughness:0.32,
@@ -2183,6 +2260,7 @@ var courtMat=phys(courtPBR,{color:0xa7b0c6,clearcoat:0.40,
 courtMat.normalScale.set(0.95,0.95);
 var court=mesh(new THREE.CircleGeometry(16.8,88),courtMat,0,0.02,-4);
 court.rotation.x=-Math.PI/2;court.castShadow=false;
+await previewFrame(48); /* approach + courtyard on screen */
 /* raised stone kerbs edging the approach */
 for(var ks=-1;ks<=1;ks+=2){
   var kerb=bx(0.36,0.24,82,MAT.stoneDark,ks*5.85,0.10,7);
@@ -4468,6 +4546,7 @@ var farDefs=[
    swapping the lists is enough — no geometry changes. */
 var farGroup1=new THREE.Group(),farGroup2=new THREE.Group();
 scene.add(farGroup1);scene.add(farGroup2);
+await previewFrame(68); /* near buildings done */
 var _auxPetalMat=std(0xd9a7b8,0.95,0,{envMapIntensity:0.15});
 function _freshAux(){
   return {AUX:{stone:[],stoneDark:[],wood:[],dark:[],verm:[],
@@ -5891,6 +5970,7 @@ var flies=new THREE.Points(flyGeo,new THREE.PointsMaterial({
 flies.renderOrder=3;scene.add(flies);
 qualityRefs.flies=flies;qualityRefs.flyN=flyN;
 
+await previewFrame(84); /* far backdrop + atmosphere done */
 /* walkable height: deck, stairs, bridge */
 function groundHeight(x,z){
   if(Math.abs(z-bridge.z)<1.2&&x>bridge.x0-0.4&&x<bridge.x1+0.4){
@@ -6242,10 +6322,55 @@ var adaptGraceUntil=0;
    straight-legs-rigged.glb original (1M triangles, unsimplified).
    Parts fetch in parallel with a progress bar; the shrine renders
    behind the loading note meanwhile. */
+var foxLoading=false,foxAttempt=0;
+function foxFail(attempt,msg){
+  if(foxLoaded){ /* success always wins over a late failure note */
+    document.getElementById('loading').style.display='none';
+    loadRetryEl.style.display='none';return;
+  }
+  if(attempt!==foxAttempt)return; /* stale attempt already replaced */
+  foxLoading=false;
+  document.getElementById('loading').style.display='block';
+  loadTextEl.textContent='角色載入失敗：'+msg+'（神社場景可先逛）';
+  loadRetryEl.textContent='重新載入角色';
+  loadRetryEl.style.display='inline-block';
+}
 function loadFox(){
-  var total=40351987,loaded=0,parts=32;
-  var partBufs=new Array(parts);
-  function fetchPart(i){
+  if(foxLoaded||foxLoading)return;
+  foxLoading=true;
+  var attempt=++foxAttempt;
+  var total=40351987,loaded=0,parts=32,lastPct=-1;
+  var partBufs=new Array(parts),controllers=[];
+  var lastProgress=Date.now();
+  document.getElementById('loading').style.display='block';
+  loadRetryEl.style.display='none';
+  errBox.style.display='none';
+  loadFillEl.style.width='0%';
+  loadTextEl.textContent='九尾妖狐角色載入中… 0%';
+  function progress(){
+    lastProgress=Date.now();
+    var pct=Math.min(99,Math.floor(loaded/total*100));
+    if(pct===lastPct)return;lastPct=pct;
+    loadFillEl.style.width=pct+'%';
+    loadTextEl.textContent='九尾妖狐角色載入中（78 骨骼 · 100 萬三角面）… '+
+      pct+'%（'+(loaded/1048576).toFixed(1)+'/'+(total/1048576).toFixed(1)+' MB）';
+  }
+  /* stall watchdog: 30s without a single byte = stuck, not slow.
+     Abort everything and offer a retry instead of spinning forever. */
+  var watchdog=setInterval(function(){
+    if(attempt!==foxAttempt){clearInterval(watchdog);return;}
+    if(Date.now()-lastProgress>30000){
+      clearInterval(watchdog);
+      foxAttempt++; /* invalidate the in-flight attempt */
+      controllers.forEach(function(c){try{c.abort();}catch(e){}});
+      foxLoading=false;
+      document.getElementById('loading').style.display='block';
+      loadTextEl.textContent='角色下載逾時（30 秒無進度），請檢查網路後重試（神社場景可先逛）';
+      loadRetryEl.textContent='重新載入角色';
+      loadRetryEl.style.display='inline-block';
+    }
+  },1000);
+  function fetchPart(i,tryNo){
     return fetch('assets/fox-rigged.gz.part'+(i<10?'0':'')+i+'.b64').then(function(res){
       if(!res.ok)throw new Error('模型下載失敗 '+res.status);
       return res.text();
@@ -6255,147 +6380,172 @@ function loadFox(){
       partBufs[i]=buf;loaded+=buf.length;
       var pct=Math.min(99,Math.floor(loaded/total*100));
       document.getElementById('loadFill').style.width=pct+'%';
-      document.getElementById('loadText').textContent=
-        '九尾妖狐角色載入中（78 骨骼 · 100 萬三角面）… '+pct+'%';
-    });
+      progress();
+    }).catch(function(e){ if(tryNo<1){ loaded-=partBufs[i]?partBufs[i].length:0; partBufs[i]=null; return new Promise(function(res){setTimeout(res,800);}).then(function(){return fetchPart(i,tryNo+1);}); } throw e; });
   }
-      return pump();
-    });
-  }
-  var jobs=[];for(var pi=0;pi<parts;pi++)jobs.push(fetchPart(pi));
+  var jobs=[];for(var pi=0;pi<parts;pi++)jobs.push(fetchPart(pi,0));
   Promise.all(jobs).then(function(){
+    clearInterval(watchdog); /* download done: stall watchdog stops;
+       decompress/parse have their own 90s timeout below */
+    if(attempt!==foxAttempt)throw new Error('已取消');
     if(loaded!==total)throw new Error('模型檔案不完整（'+loaded+'/'+total+'）');
     var buf=new Uint8Array(loaded),off=0;
     partBufs.forEach(function(c){buf.set(c,off);off+=c.length;});
     partBufs=null;
-    document.getElementById('loadText').textContent='角色模型解壓與解析中…';
-    document.getElementById('loadFill').style.width='100%';
+    loadTextEl.textContent='角色模型解壓與解析中… 100%';
+    loadFillEl.style.width='100%';
+    lastProgress=Date.now();
     if(!('DecompressionStream' in window))
       throw new Error('此瀏覽器不支援解壓，請更新瀏覽器後再試');
     var stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return new Response(stream).arrayBuffer();
+    return Promise.race([
+      new Response(stream).arrayBuffer(),
+      new Promise(function(res,rej){
+        setTimeout(function(){rej(new Error('模型解壓逾時'));},90000);
+      })
+    ]);
   }).then(function(ab){
-    new THREE.GLTFLoader().parse(ab,'',function(gltf){
-      gltf.scene.traverse(function(o){
-        if(o.isBone){
-          bones[o.name]=o;boneCur[o.name]=[0,0,0];
-          boneRest[o.name]={pos:o.position.clone(),scale:o.scale.clone(),
-            quat:o.quaternion.clone(),order:o.rotation.order};
-          if(/^(hips|spine|chest|upperChest|neck|head|katana|scabbard)$/.test(o.name))
-            o.rotation.order='YXZ';
-          if(boneRest[o.name])boneRest[o.name].order=o.rotation.order;
-        }
-        if(o.isMesh){
-          /* static shadow bake (fluency): she does not cast into it,
-             a cheap blob shadow follows her instead */
-          o.castShadow=false;o.receiveShadow=true;o.frustumCulled=false;
-          if(o.isSkinnedMesh){
-            foxGeo=o.geometry;foxSkeleton=o.skeleton;
-            foxBindMatrix=o.bindMatrix.clone();
-            foxBoneInverses=o.skeleton.boneInverses.map(
-              function(m){return m.clone();});
-          }
-          var old=o.material;
-          var tex=(old&&old.map)||(old&&old.emissiveMap);
-          [tex,old&&old.normalMap,old&&old.roughnessMap,old&&old.metalnessMap]
-            .forEach(function(t){
-              if(!t)return;
-              t.anisotropy=maxAniso;t.generateMipmaps=true;
-              t.minFilter=THREE.LinearMipmapLinearFilter;
-              t.magFilter=THREE.LinearFilter;
-              t.needsUpdate=true;
-            });
-          if(tex&&'colorSpace' in tex)tex.colorSpace=THREE.SRGBColorSpace;
-          var matParams={
-            map:tex||null,
-            normalMap:(old&&old.normalMap)||null,
-            roughnessMap:(old&&old.roughnessMap)||null,
-            metalnessMap:(old&&old.metalnessMap)||null,
-            bumpMap:(old&&old.roughnessMap)||null,bumpScale:0.12,
-            color:new THREE.Color(0.90,0.89,0.96),
-            emissive:0xffffff,emissiveMap:tex||null,emissiveIntensity:0.015,
-            roughness:0.62,
-            metalness:0.85,
-            side:THREE.DoubleSide};
-          matParams.clearcoat=coarsePointer?0.26:0.42;
-          matParams.clearcoatRoughness=0.38;
-          matParams.sheen=0.55;matParams.sheenRoughness=0.48;
-          matParams.sheenColor=new THREE.Color(0xffc2d4);
-          matParams.specularIntensity=0.92;
-          matParams.specularColor=new THREE.Color(0xfff4f2);
-          var mat=new THREE.MeshPhysicalMaterial(matParams);
-          if(old&&old.normalScale)mat.normalScale.copy(old.normalScale)
-            .multiplyScalar(1.45);
-          mat.envMapIntensity=0.45;
-          /* first person: ONLY the sword arm/hand/blade remain.
-             aKeep (built at load from skin weights) is each
-             vertex's weight on the right-arm chain + katana;
-             fragments below the threshold discard as the FP
-             blend rises, so head/body/hair/tails/legs and the
-             left arm never enter the first-person frame. */
-          mat.onBeforeCompile=function(sh){
-            sh.uniforms.uFpHide=foxUniform;
-            sh.vertexShader='attribute float aKeep;varying float vKeep;\n'+
-              sh.vertexShader.replace('#include <begin_vertex>',
-              '#include <begin_vertex>\n vKeep=aKeep;');
-            sh.fragmentShader='varying float vKeep;uniform float uFpHide;\n'+
-              sh.fragmentShader.replace(
-              '#include <clipping_planes_fragment>',
-              '#include <clipping_planes_fragment>\n if(vKeep<uFpHide*0.42) discard;');
-          };
-          o.material=mat;foxMat=mat;
-        }
+    if(attempt!==foxAttempt)throw new Error('已取消');
+    lastProgress=Date.now();
+    return new Promise(function(resolve,reject){
+      var settled=false;
+      var timer=setTimeout(function(){
+        if(!settled){settled=true;reject(new Error('模型解析逾時'));}
+      },90000);
+      new THREE.GLTFLoader().parse(ab,'',function(gltf){
+        if(settled)return;settled=true;clearTimeout(timer);
+        try{setupFox(gltf);resolve();}
+        catch(e){reject(e);}
+      },function(e){
+        if(settled)return;settled=true;clearTimeout(timer);
+        reject(new Error((e&&e.message)||e||'解析失敗'));
       });
-      if(bones.hips)hipsRest=bones.hips.position.clone();
-      /* scabbard re-parented to the hips (waist), rest transform kept */
-      if(bones.hips&&bones.scabbard&&boneRest.scabbard){
-        gltf.scene.updateMatrixWorld(true);
-        bones.hips.attach(bones.scabbard);
-        boneRest.scabbard.pos.copy(bones.scabbard.position);
-        boneRest.scabbard.scale.copy(bones.scabbard.scale);
-      }
-      boneList.length=0;
-      for(var bn2 in bones){
-        boneList.push({name:bn2,bone:bones[bn2],cur:boneCur[bn2],
-          rest:boneRest[bn2],rate:boneRate(bn2),
-          laggy:/^(tail|hair|skirt|sash|ear)/.test(bn2)});
-      }
-      /* aKeep: per-vertex weight on shoulderR..fingers+katana */
-      if(foxGeo&&foxSkeleton&&foxGeo.attributes.skinIndex){
-        var keepNames={shoulderR:1,upperArmR:1,forearmR:1,handR:1,
-          index1R:1,index2R:1,middle1R:1,middle2R:1,ring1R:1,ring2R:1,
-          little1R:1,little2R:1,thumb1R:1,thumb2R:1,katana:1};
-        var keepBone=[];
-        foxSkeleton.bones.forEach(function(b,bi){
-          keepBone[bi]=keepNames[b.name]?1:0;});
-        var si=foxGeo.attributes.skinIndex.array,
-            sw=foxGeo.attributes.skinWeight.array,
-            nv=foxGeo.attributes.position.count,
-            keepArr=new Float32Array(nv);
-        for(var vi=0;vi<nv;vi++){
-          var kv=0;
-          for(var ki2=0;ki2<4;ki2++)
-            if(keepBone[si[vi*4+ki2]])kv+=sw[vi*4+ki2];
-          keepArr[vi]=kv;
-        }
-        foxGeo.setAttribute('aKeep',
-          new THREE.BufferAttribute(keepArr,1));
-      }
-      foxGroup.add(gltf.scene);
-      foxGroup.visible=true;
-      foxLoaded=true;
-      adaptGraceUntil=performance.now()+1500;
-      document.getElementById('loading').style.display='none';
-    },function(e){
-      document.getElementById('loading').style.display='none';
-      showErr('角色模型解析失敗：'+(e&&e.message||e));
     });
+  }).then(function(){
+    clearInterval(watchdog);
+    foxLoading=false;
+    if(foxLoaded){ /* hide prompt+retry even if a watchdog fired
+                      during a slow parse that later succeeded */
+      document.getElementById('loading').style.display='none';
+      loadRetryEl.style.display='none';
+    }
   }).catch(function(e){
-    document.getElementById('loading').style.display='none';
-    showErr('角色模型載入失敗：'+e.message);
+    clearInterval(watchdog);
+    foxFail(attempt,(e&&e.message)||String(e));
   });
 }
-setTimeout(loadFox,60);
+function setupFox(gltf){
+  gltf.scene.traverse(function(o){
+    if(o.isBone){
+      bones[o.name]=o;boneCur[o.name]=[0,0,0];
+      boneRest[o.name]={pos:o.position.clone(),scale:o.scale.clone(),
+        quat:o.quaternion.clone(),order:o.rotation.order};
+      if(/^(hips|spine|chest|upperChest|neck|head|katana|scabbard)$/.test(o.name))
+        o.rotation.order='YXZ';
+      if(boneRest[o.name])boneRest[o.name].order=o.rotation.order;
+    }
+    if(o.isMesh){
+      o.castShadow=false;o.receiveShadow=true;o.frustumCulled=false;
+      if(o.isSkinnedMesh){
+        foxGeo=o.geometry;foxSkeleton=o.skeleton;
+        foxBindMatrix=o.bindMatrix.clone();
+        foxBoneInverses=o.skeleton.boneInverses.map(
+          function(m){return m.clone();});
+      }
+      var old=o.material;
+      var tex=(old&&old.map)||(old&&old.emissiveMap);
+      [tex,old&&old.normalMap,old&&old.roughnessMap,old&&old.metalnessMap]
+        .forEach(function(t){
+          if(!t)return;
+          t.anisotropy=maxAniso;t.generateMipmaps=true;
+          t.minFilter=THREE.LinearMipmapLinearFilter;
+          t.magFilter=THREE.LinearFilter;
+          t.needsUpdate=true;
+        });
+      if(tex&&'colorSpace' in tex)tex.colorSpace=THREE.SRGBColorSpace;
+      var matParams={
+        map:tex||null,
+        normalMap:(old&&old.normalMap)||null,
+        roughnessMap:(old&&old.roughnessMap)||null,
+        metalnessMap:(old&&old.metalnessMap)||null,
+        bumpMap:(old&&old.roughnessMap)||null,bumpScale:0.12,
+        color:new THREE.Color(0.90,0.89,0.96),
+        emissive:0xffffff,emissiveMap:tex||null,emissiveIntensity:0.015,
+        roughness:0.62,
+        metalness:0.85,
+        side:THREE.DoubleSide};
+      var mat;
+      if(coarsePointer){
+        /* touch safe path: standard material, same maps; the FP
+           hand+blade discard below is unchanged */
+        mat=new THREE.MeshStandardMaterial(matParams);
+      }else{
+        matParams.clearcoat=0.42;
+        matParams.clearcoatRoughness=0.38;
+        matParams.sheen=0.55;matParams.sheenRoughness=0.48;
+        matParams.sheenColor=new THREE.Color(0xffc2d4);
+        matParams.specularIntensity=0.92;
+        matParams.specularColor=new THREE.Color(0xfff4f2);
+        mat=new THREE.MeshPhysicalMaterial(matParams);
+      }
+      if(old&&old.normalScale)mat.normalScale.copy(old.normalScale)
+        .multiplyScalar(1.45);
+      mat.envMapIntensity=0.45;
+      /* first person: ONLY the sword arm/hand/blade remain (aKeep) */
+      mat.onBeforeCompile=function(sh){
+        sh.uniforms.uFpHide=foxUniform;
+        sh.vertexShader='attribute float aKeep;varying float vKeep;\n'+
+          sh.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n vKeep=aKeep;');
+        sh.fragmentShader='varying float vKeep;uniform float uFpHide;\n'+
+          sh.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          '#include <clipping_planes_fragment>\n if(vKeep<uFpHide*0.42) discard;');
+      };
+      o.material=mat;foxMat=mat;
+    }
+  });
+  if(bones.hips)hipsRest=bones.hips.position.clone();
+  if(bones.hips&&bones.scabbard&&boneRest.scabbard){
+    gltf.scene.updateMatrixWorld(true);
+    bones.hips.attach(bones.scabbard);
+    boneRest.scabbard.pos.copy(bones.scabbard.position);
+    boneRest.scabbard.scale.copy(bones.scabbard.scale);
+  }
+  boneList.length=0;
+  for(var bn2 in bones){
+    boneList.push({name:bn2,bone:bones[bn2],cur:boneCur[bn2],
+      rest:boneRest[bn2],rate:boneRate(bn2),
+      laggy:/^(tail|hair|skirt|sash|ear)/.test(bn2)});
+  }
+  if(foxGeo&&foxSkeleton&&foxGeo.attributes.skinIndex){
+    var keepNames={shoulderR:1,upperArmR:1,forearmR:1,handR:1,
+      index1R:1,index2R:1,middle1R:1,middle2R:1,ring1R:1,ring2R:1,
+      little1R:1,little2R:1,thumb1R:1,thumb2R:1,katana:1};
+    var keepBone=[];
+    foxSkeleton.bones.forEach(function(b,bi){
+      keepBone[bi]=keepNames[b.name]?1:0;});
+    var si=foxGeo.attributes.skinIndex.array,
+        sw=foxGeo.attributes.skinWeight.array,
+        nv=foxGeo.attributes.position.count,
+        keepArr=new Float32Array(nv);
+    for(var vi=0;vi<nv;vi++){
+      var kv=0;
+      for(var ki2=0;ki2<4;ki2++)
+        if(keepBone[si[vi*4+ki2]])kv+=sw[vi*4+ki2];
+      keepArr[vi]=kv;
+    }
+    foxGeo.setAttribute('aKeep',
+      new THREE.BufferAttribute(keepArr,1));
+  }
+  foxGroup.add(gltf.scene);
+  foxGroup.visible=true;
+  foxLoaded=true;
+  adaptGraceUntil=performance.now()+1500;
+}
+loadRetryEl.addEventListener('click',function(){loadFox();});
+/* character load starts from animate() once the shrine has painted,
+   never before — scene first, character second */
 /* soft blob contact shadow that follows her (static shadow bake
    cannot track a moving character without re-rendering) */
 var blobShadow=new THREE.Mesh(new THREE.CircleGeometry(0.58,24),
@@ -8519,6 +8669,7 @@ function updateBladeTrail(dt){
   trailGeo.setDrawRange(0,(trailCount-1)*6);
 }
 
+await previewFrame(92); /* combat FX + input next */
 /* ---------- camera modes ---------- */
 var mode='show';
 var blend=0,blendTarget=0;
@@ -8681,8 +8832,8 @@ document.addEventListener('visibilitychange',function(){
    so quality never oscillates visibly. A single hitch frame
    (tab switch, GC) cannot trigger a drop on its own: the
    window must also be mostly slow frames. */
-var dprSteps=[startDPR,1.85,1.65,1.5,1.35,1.2,1.05,0.9].filter(function(v,i,a){
-  return v<=startDPR+0.001&&(i===0||v<a[i-1]);});
+var dprSteps=[targetDPR,1.85,1.65,1.5,1.35,1.2,1.05,0.9].filter(function(v,i,a){
+  return v<=targetDPR+0.001&&(i===0||v<a[i-1]);});
 /* round 16 fix: at startDPR 1 (most Windows desktops, softGL)
    the filter above left a single tier, so adapt() could never
    degrade or recover — shadow size, petal/star counts and the
@@ -8698,7 +8849,7 @@ var shadowSteps=softGL?[1024,1024,1024,1024,1024,1024,1024,1024]
                      :[4096,4096,4096,2048,2048,1024,1024,1024]));
 var ghostSteps=coarsePointer?[1,1,1,1,1,1,1,1]:[3,3,2,2,2,2,2,2];
 var shadowEverySteps=[1,1,1,1,2,2,2,2];
-var tierIdx=0,shadowEvery=1,shadowDirty=true;
+var tierIdx=Math.max(0,dprSteps.indexOf(startDPR)),shadowEvery=1,shadowDirty=true;
 var perfStats={calls:0,triangles:0,frameMs:16.7};
 function applyTier(i){
   var dpr=dprSteps[i];
@@ -8790,6 +8941,20 @@ var flashEl=document.getElementById('flash');
 flashEl.style.display='none';
 var flashShown=false,lastFov=-1,lastNear=-1;
 var lastShadowX=1e9,lastShadowZ=1e9;
+function frameIsBlack(){
+  try{
+    var gl=renderer.getContext();
+    var w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+    if(!w||!h)return false;
+    var px=new Uint8Array(4),mx=0,fx=[0.15,0.5,0.85],fy=[0.2,0.5,0.8];
+    for(var i=0;i<3;i++)for(var j=0;j<3;j++){
+      gl.readPixels(Math.floor(w*fx[i]),Math.floor(h*fy[j]),1,1,
+        gl.RGBA,gl.UNSIGNED_BYTE,px);
+      mx=Math.max(mx,px[0],px[1],px[2]);
+    }
+    return mx<=14;
+  }catch(e){return false;}
+}
 function animate(now){
   requestAnimationFrame(animate);
   /* resize/orientation/fullscreen events call onResize
@@ -8831,7 +8996,47 @@ function animate(now){
     shadowDirty=false;
   }
   renderer.info.autoReset=false;renderer.info.reset();
-  if(composer&&tierIdx<5)composer.render();else renderer.render(scene,camera);
+  /* while the character downloads/parses, render every other frame:
+     the shrine stays alive on screen but half the main-thread time
+     goes to the download progress + GLB parse instead of starving
+     them behind full-rate rendering (the old stuck-at-0% look) */
+  var rendered=!(foxLoading&&!foxLoaded&&(frameNo%2===1));
+  try{
+    if(rendered){
+      if(composer&&composerReady&&tierIdx<5)composer.render();
+      else renderer.render(scene,camera);
+    }
+  }catch(e){
+    if(composer&&composerReady){
+      composerReady=false;composer=null; /* fall back, stay visible */
+      try{renderer.render(scene,camera);}catch(e2){}
+    }else if(!renderErrShown){
+      renderErrShown=true;showErr('渲染錯誤：'+e.message);
+    }
+  }
+  /* black-frame watchdog: if what we just drew is pure black,
+     shed the risky layer (composer first, then resolution) */
+  if(rendered&&frameNo>=blackCheckAt){
+    if(!frameIsBlack()){
+      blackCheckAt=Infinity; /* passed; re-armed if composer joins */
+    }else if(composer&&composerReady){
+      composerReady=false;composer=null;blackCheckAt=frameNo+45;
+    }else if(renderer.getPixelRatio()>1){
+      renderer.setPixelRatio(1);syncComposer(1);
+      blackCheckAt=frameNo+45;
+    }else{
+      blackCheckAt=Infinity;
+      showErr('畫面渲染異常，請重新整理頁面再試。');
+    }
+  }
+  /* touch composer joins only after character + stable frames */
+  if(coarsePointer&&composer&&!composerReady&&foxLoaded&&tierIdx<5){
+    if(++composerStable>240){
+      composerReady=true;blackCheckAt=frameNo+30;
+    }
+  }
+  /* scene has painted: now bring in the character */
+  if(frameNo===3&&!foxLoaded&&!foxLoading)loadFox();
   perfStats.calls=renderer.info.render.calls;
   perfStats.triangles=renderer.info.render.triangles;
   perfStats.frameMs=perfStats.frameMs*0.92+frameMs*0.08;
@@ -9403,7 +9608,7 @@ mergeStatic(scene,true);
    behind the camera is skipped whole) while collapsing
    ~45 same-material building parts into a handful of draws.
    Far-layer groups are excluded so adaptive hiding works. */
-(function mergeZones(){
+try{(function mergeZones(){
   if(!THREE.BufferGeometryUtils||
      !THREE.BufferGeometryUtils.mergeGeometries)return;
   scene.updateMatrixWorld(true);
@@ -9470,7 +9675,8 @@ mergeStatic(scene,true);
       if(o.parent)o.parent.remove(o);});
     scene.add(mm);
   });
-})();
+})();}catch(e){/* merge is an optimisation; scene stands without it */}
+await previewFrame(96);
 /* round 16 third pass: small opaque leftovers the zone pass
    could not take (a material used once per zone, unique tints)
    still cost one draw each — 57 meshes, ~3k triangles total.
@@ -9480,7 +9686,7 @@ mergeStatic(scene,true);
    materials are identical. Named meshes (merged buckets, sky,
    FX) and far-layer/fox subtrees are excluded, so adaptive
    hiding and every animated reference stay untouched. */
-(function mergeSmallSingles(){
+try{(function mergeSmallSingles(){
   if(!THREE.BufferGeometryUtils||
      !THREE.BufferGeometryUtils.mergeGeometries)return;
   scene.updateMatrixWorld(true);
@@ -9534,14 +9740,15 @@ mergeStatic(scene,true);
       if(o.parent)o.parent.remove(o);});
     scene.add(mm);
   });
-})();
+})();}catch(e){}
+await previewFrame(97);
 /* contact-shadow blobs: ~50 transparent planes -> one merged
    draw per opacity. Round 16: far-layer blobs now merge
    within their own group instead of staying one draw each
    (27 draws), so adaptive layer hiding still removes them
    with the group; same material/opacity/order, depth-write
    off, so the composite is unchanged. */
-(function mergeContactShadows(){
+try{(function mergeContactShadows(){
   if(!THREE.BufferGeometryUtils)return;
   scene.updateMatrixWorld(true);
   var byMat={};
@@ -9569,13 +9776,14 @@ mergeStatic(scene,true);
     b.list.forEach(function(m){b.parent.remove(m);});
     b.parent.add(mm);
   });
-})();
+})();}catch(e){}
+await previewFrame(98);
 
 /* lantern glow sprites: 157 individual Sprite draws -> one
    instanced billboard draw. Same texture, additive blending,
    world size, colour, opacity and fog as SpriteMaterial;
    meteor heads (animated) and moon halos stay sprites. */
-(function instanceGlows(){
+try{(function instanceGlows(){
   scene.updateMatrixWorld(true);
   var list=[];
   scene.traverse(function(o){
@@ -9632,7 +9840,8 @@ mergeStatic(scene,true);
   mesh.frustumCulled=false;mesh.name='instancedGlows';
   list.forEach(function(s){if(s.parent)s.parent.remove(s);});
   scene.add(mesh);
-})();
+})();}catch(e){}
+await previewFrame(99);
 
 /* perf probe (round 8): read-only scene/render accounting so
    draw calls, triangles and collision cost can be measured
@@ -9699,12 +9908,29 @@ window.__shrinePerf={
   }
 };
 
+if(previewGround)previewGround.visible=false;
+loadTextEl.textContent='九尾妖狐角色載入中… 0%';
+loadFillEl.style.width='0%';
 animate();
+setTimeout(function(){ /* belt & braces if rAF was throttled */
+  if(!foxLoaded&&!foxLoading)loadFox();},5000);
+}
+function startInit(){
+  initScene().catch(function(e){
+    var eb=document.getElementById('err');
+    eb.style.display='block';
+    eb.textContent='場景建立失敗：'+((e&&e.message)||e)+'，請重新整理頁面。';
+    var lt=document.getElementById('loadText');
+    if(lt)lt.textContent='場景建立失敗，請重新整理頁面';
+    var rb=document.getElementById('loadRetry');
+    if(rb){rb.textContent='重新整理頁面';rb.style.display='inline-block';
+      rb.onclick=function(){location.reload();};}
+  });
 }
 if(document.readyState==='loading')
   document.addEventListener('DOMContentLoaded',function(){
-    setTimeout(initScene,30);});
-else setTimeout(initScene,30);
+    setTimeout(startInit,30);});
+else setTimeout(startInit,30);
 })();
 </script>
 </body>
