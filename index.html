@@ -331,7 +331,7 @@ try{coarsePointer=!!(window.matchMedia&&
 var isDesktop=!coarsePointer&&viewW>900;
 /* start sharp but capped: touch devices at DPR 2 (heat/battery),
    desktop up to 3; adaptive tiers only step down from there */
-var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.5:3);
+var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.7:3);
 var renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,stencil:false,
   powerPreference:'high-performance'});}
@@ -353,10 +353,10 @@ renderer.shadowMap.type=(THREE.PCFSoftShadowMap!==undefined)?THREE.PCFSoftShadow
 renderer.shadowMap.autoUpdate=false;
 renderer.shadowMap.needsUpdate=true;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.07;
+renderer.toneMappingExposure=1.04;
 if('outputColorSpace' in renderer)renderer.outputColorSpace=THREE.SRGBColorSpace;
 document.getElementById('stage').appendChild(renderer.domElement);
-var maxAniso=Math.min(renderer.capabilities.getMaxAnisotropy(),softGL?4:(coarsePointer?8:16));
+var maxAniso=Math.min(renderer.capabilities.getMaxAnisotropy(),softGL?4:16);
 /* shadow resolution by device class: desktop high, touch
    medium, software GL low (adaptive tiers step down from here) */
 var shadowSize=softGL?1024:(coarsePointer?3072:4096);
@@ -385,13 +385,13 @@ if(!softGL&&THREE.RoomEnvironment&&THREE.PMREMGenerator){
     var pmrem=new THREE.PMREMGenerator(renderer);
     scene.environment=pmrem.fromScene(new THREE.RoomEnvironment(),0.04).texture;
     pmrem.dispose();
-    if('environmentIntensity' in scene)scene.environmentIntensity=0.22;
+    if('environmentIntensity' in scene)scene.environmentIntensity=0.16;
   }catch(e){}
 }
 
 /* lights */
-scene.add(new THREE.HemisphereLight(0x5f74a8,0x171310,0.18));
-var moon=new THREE.DirectionalLight(0xeaf0ff,3.80);
+scene.add(new THREE.HemisphereLight(0x667cae,0x201812,0.24));
+var moon=new THREE.DirectionalLight(0xe8eeff,3.55);
 /* exactly on the visible moon direction (0.303,0.427,-0.882)
    from the shadow target, so cast shadows agree with the disc */
 moon.position.set(18,25,-54);moon.castShadow=true;
@@ -415,8 +415,10 @@ var _moonX=new THREE.Vector3(0,1,0).cross(_moonZ).normalize();
 var _moonY=new THREE.Vector3().crossVectors(_moonZ,_moonX);
 var rim=new THREE.DirectionalLight(0xb9c4de,0.50); /* cool moon rim */rim.position.set(-16,11,-26);scene.add(rim);
 var rimTop=new THREE.DirectionalLight(0xdfe6f2,0.38);rimTop.position.set(9,18,-20);scene.add(rimTop);
-var fill=new THREE.DirectionalLight(0xd8dce8,0.17);fill.position.set(-8,7,24);scene.add(fill);
-var under=new THREE.PointLight(0xffb9c9,5,7,1.9);under.position.set(0,1.6,18);scene.add(under);
+var fill=new THREE.DirectionalLight(0xe2ddda,0.22);fill.position.set(-8,7,24);scene.add(fill);
+/* warm lantern bounce that travels with her, so skin/silk pick
+   up the shrine's local light instead of a fixed studio look */
+var under=new THREE.PointLight(0xffc9ae,3.4,6,1.9);under.position.set(0,1.5,46);scene.add(under);
 /* combat FX lights stay out of the scene in the map-only
    tour build: intensity 0 lights still cost a point-light
    loop iteration in every lit fragment shader */
@@ -439,14 +441,14 @@ try{
     composer.setSize(viewW,viewH);
     composer.addPass(new THREE.RenderPass(scene,camera));
     bloomPass=new THREE.UnrealBloomPass(
-      new THREE.Vector2(viewW,viewH),0.09,0.20,0.95);
+      new THREE.Vector2(viewW,viewH),0.07,0.22,0.96);
     composer.addPass(bloomPass);
     if(THREE.ShaderPass){
       sharpenPass=new THREE.ShaderPass({
         uniforms:{tDiffuse:{value:null},
           uRes:{value:new THREE.Vector2(
             viewW*startDPR,viewH*startDPR)},
-          uAmt:{value:0.62}},
+          uAmt:{value:0.42}},
         vertexShader:'varying vec2 vUv;void main(){vUv=uv;'+
           'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
         fragmentShader:'uniform sampler2D tDiffuse;uniform vec2 uRes;'+
@@ -457,8 +459,8 @@ try{
           'texture2D(tDiffuse,vUv+vec2(0.0,px.y)).rgb+'+
           'texture2D(tDiffuse,vUv-vec2(0.0,px.y)).rgb;'+
           'vec3 s=c+(c-b*0.25)*uAmt;'+
-          's=mix(vec3(dot(s,vec3(0.333))),s,1.07);'+
-          's=(s-0.5)*1.06+0.5;gl_FragColor=vec4(clamp(s,0.0,1.0),1.0);}'});
+          's=mix(vec3(dot(s,vec3(0.333))),s,1.02);'+
+          's=(s-0.5)*1.03+0.5;gl_FragColor=vec4(clamp(s,0.0,1.0),1.0);}'});
       composer.addPass(sharpenPass);
     }
     if(THREE.OutputPass)composer.addPass(new THREE.OutputPass());
@@ -1865,13 +1867,13 @@ MAT.gold.envMapIntensity=0.90;
 MAT.gold.roughnessMap=granitePBR.roughnessMap;
 /* moderated normal strength: relief reads up close without
    moire shimmer on ribs / lattice at distance */
-MAT.verm.normalScale.set(0.95,0.95);
+MAT.verm.normalScale.set(1.05,1.05);
 MAT.vermDark.normalScale.set(0.90,0.90);
 MAT.black.normalScale.set(0.70,0.70);
-MAT.wood.normalScale.set(0.95,0.95);
+MAT.wood.normalScale.set(1.08,1.08);
 MAT.woodDark.normalScale.set(0.95,0.95);
-MAT.roof.normalScale.set(0.70,0.70);
-MAT.stone.normalScale.set(1.00,1.00);
+MAT.roof.normalScale.set(0.85,0.85);
+MAT.stone.normalScale.set(1.12,1.12);
 MAT.stoneDark.normalScale.set(1.00,1.00);
 MAT.bark.normalScale.set(1.05,1.05);
 MAT.rope.normalScale.set(1.00,1.00);
@@ -6277,9 +6279,11 @@ function loadFox(){
       gltf.scene.traverse(function(o){
         if(o.isBone){
           bones[o.name]=o;boneCur[o.name]=[0,0,0];
-          boneRest[o.name]={pos:o.position.clone(),scale:o.scale.clone()};
+          boneRest[o.name]={pos:o.position.clone(),scale:o.scale.clone(),
+            quat:o.quaternion.clone(),order:o.rotation.order};
           if(/^(hips|spine|chest|upperChest|neck|head|katana|scabbard)$/.test(o.name))
             o.rotation.order='YXZ';
+          if(boneRest[o.name])boneRest[o.name].order=o.rotation.order;
         }
         if(o.isMesh){
           /* static shadow bake (fluency): she does not cast into it,
@@ -6307,25 +6311,22 @@ function loadFox(){
             normalMap:(old&&old.normalMap)||null,
             roughnessMap:(old&&old.roughnessMap)||null,
             metalnessMap:(old&&old.metalnessMap)||null,
-            emissive:0xffffff,emissiveMap:tex||null,emissiveIntensity:0.05,
-            roughness:Math.max(0.22,
-              ((old&&old.roughness!==undefined)?old.roughness:0.38)*0.78),
-            metalness:(old&&old.metalness!==undefined)?old.metalness:0.05,
+            bumpMap:(old&&old.roughnessMap)||null,bumpScale:0.12,
+            color:new THREE.Color(0.90,0.89,0.96),
+            emissive:0xffffff,emissiveMap:tex||null,emissiveIntensity:0.015,
+            roughness:0.62,
+            metalness:0.85,
             side:THREE.DoubleSide};
-          var mat;
-          if(coarsePointer){
-            mat=new THREE.MeshStandardMaterial(matParams);
-          }else{
-            matParams.clearcoat=0.45;matParams.clearcoatRoughness=0.32;
-            matParams.sheen=0.65;matParams.sheenRoughness=0.5;
-            matParams.sheenColor=new THREE.Color(0xffb7cf);
-            matParams.specularIntensity=1.15;
-            matParams.specularColor=new THREE.Color(0xfff2f5);
-            mat=new THREE.MeshPhysicalMaterial(matParams);
-          }
+          matParams.clearcoat=coarsePointer?0.26:0.42;
+          matParams.clearcoatRoughness=0.38;
+          matParams.sheen=0.55;matParams.sheenRoughness=0.48;
+          matParams.sheenColor=new THREE.Color(0xffc2d4);
+          matParams.specularIntensity=0.92;
+          matParams.specularColor=new THREE.Color(0xfff4f2);
+          var mat=new THREE.MeshPhysicalMaterial(matParams);
           if(old&&old.normalScale)mat.normalScale.copy(old.normalScale)
-            .multiplyScalar(1.15);
-          mat.envMapIntensity=0.75;
+            .multiplyScalar(1.45);
+          mat.envMapIntensity=0.45;
           /* first person: ONLY the sword arm/hand/blade remain.
              aKeep (built at load from skin weights) is each
              vertex's weight on the right-arm chain + katana;
@@ -6399,9 +6400,14 @@ setTimeout(loadFox,60);
    cannot track a moving character without re-rendering) */
 var blobShadow=new THREE.Mesh(new THREE.CircleGeometry(0.58,24),
   new THREE.MeshBasicMaterial({color:0x05030c,transparent:true,
-    opacity:0.42,depthWrite:false}));
+    opacity:0.34,depthWrite:false}));
 blobShadow.rotation.x=-Math.PI/2;blobShadow.renderOrder=2;
 blobShadow.position.set(0,0.03,46);scene.add(blobShadow);
+var blobCore=new THREE.Mesh(new THREE.CircleGeometry(0.34,24),
+  new THREE.MeshBasicMaterial({color:0x030208,transparent:true,
+    opacity:0.40,depthWrite:false}));
+blobCore.rotation.x=-Math.PI/2;blobCore.renderOrder=2;
+blobCore.position.set(0,0.035,46);scene.add(blobCore);
 
 /* ============================================================
    Bone animation. Rest pose faces +Z, her right hand (-X) holds
@@ -6545,22 +6551,23 @@ function idlePose(t,T,hips){
   P(T,'spine',0.015*b,0,0.012*s);
   P(T,'chest',0.030*b,0.02*Math.sin(t*0.3),-0.030*s);
   P(T,'upperChest',0.025*b,0,-0.015*s);
-  P(T,'neck',0.01*b,0.09*gaze+0.03*Math.sin(t*0.23+0.4),0.02*s);
-  P(T,'head',0.03*Math.sin(t*0.31+1)+0.015*Math.sin(t*1.6),0.20*gaze,0.04*Math.sin(t*0.45+0.6)-0.03*gaze);
+  P(T,'neck',0.01*b,0.06*gaze+0.03*Math.sin(t*0.23+0.4),0.02*s);
+  P(T,'head',0.03*Math.sin(t*0.31+1)+0.015*Math.sin(t*1.6),0.14*gaze,0.04*Math.sin(t*0.45+0.6)-0.03*gaze);
   P(T,'hips',0,0.03*s,0.035*s);
   hips[0]+=0.020*s;hips[1]+=0.007*b;
   P(T,'shoulderR',0,0,-0.020*b-0.01);
   P(T,'shoulderL',0,0, 0.020*b+0.01);
-  P(T,'upperArmR',0.045*Math.sin(t*1.6+0.4),0,-0.035-0.020*b);
-  P(T,'upperArmL',0.040*Math.sin(t*1.6+2.6),0, 0.035+0.020*b);
-  P(T,'forearmR',-0.06+0.03*b,0,-0.03);
-  P(T,'forearmL',-0.05+0.03*Math.sin(t*1.6+2.2),0,0.03);
+  P(T,'upperArmR',0.045*Math.sin(t*1.6+0.4),0,0.030-0.012*b);
+  P(T,'upperArmL',0.040*Math.sin(t*1.6+2.6),0,-0.030+0.012*b);
+  P(T,'forearmR',-0.10+0.03*b,0,0.035);
+  P(T,'forearmL',-0.09+0.03*Math.sin(t*1.6+2.2),0,-0.035);
   P(T,'handR',0.03*Math.sin(t*0.9),0,0);
   P(T,'handL',0.03*Math.sin(t*0.9+1.5),0,0);
   fingerCurl(T,0.14+0.05*Math.sin(t*0.8));
   /* rest pose: slight outward abduction (~2.6deg),
      feet parallel and apart, never pulled inward to cross */
-  P(T,'thighR',0.012*s,0,-0.045);P(T,'thighL',-0.012*s,0,0.045);
+  P(T,'thighR',0.012*s,-0.03,-0.015);P(T,'thighL',-0.012*s,0.03,0.015);
+  P(T,'footR',0,-0.04,0);P(T,'footL',0,0.04,0);
   P(T,'shinR',0.02,0,0);P(T,'shinL',0.02,0,0);
   var twitch=Math.pow(Math.max(0,Math.sin(t*0.37+2)),24)*Math.sin(t*42)*0.16;
   var twitchR=Math.pow(Math.max(0,Math.sin(t*0.29+5.1)),28)*Math.sin(t*47+1)*0.14;
@@ -6647,7 +6654,7 @@ function gaitSample(keys,u,out){
 var _gw=[0,0,0,0],_gs=[0,0,0,0];
 function gaitLeg(T,side,u,sp,abd){
   gaitSample(GAIT_WALK,u,_gw);gaitSample(GAIT_SPRINT,u,_gs);
-  var amp=1.40-0.25*sp; /* map stride lengthened, sprint stride as approved */
+  var amp=1.22-0.10*sp; /* stride inside anatomical hip range */
   var th=(_gw[0]+(_gs[0]-_gw[0])*sp)*amp;
   var kn=(_gw[1]+(_gs[1]-_gw[1])*sp)*(0.90+0.10*amp);
   var fa=_gw[2]+(_gs[2]-_gw[2])*sp, toe=_gw[3]+(_gs[3]-_gw[3])*sp;
@@ -6662,7 +6669,7 @@ function walkPose(p,T,hips,sp){
   var s=Math.sin(p),c=Math.cos(p);
   /* right heel strike at p=PI/2; left leg half a cycle behind */
   var uR=(p-Math.PI/2)/(2*Math.PI);
-  var abd=0.075-0.020*sp;
+  var abd=0.035-0.010*sp;
   var thR=gaitLeg(T,'R',uR,sp,abd);
   var thL=gaitLeg(T,'L',uR+0.5,sp,abd);
   /* weight over the stance leg: +stance = right leg bearing.
@@ -6700,10 +6707,10 @@ function walkPose(p,T,hips,sp){
      leg with a clear fore-aft swing (katana arm a touch smaller
      so the blade stays controlled), elbows held at a steadier
      bend instead of opening and closing through the stride */
-  P(T,'upperArmR',(0.12+0.34*sp)*sArm,0,-(0.10+0.06*sp));
-  P(T,'upperArmL',-(0.22+0.46*sp)*sArm,0,0.08+0.06*sp);
-  P(T,'forearmR',-(0.30+0.52*sp)-(0.16+0.02*sp)*Math.max(0,-s),0,-0.05);
-  P(T,'forearmL',-(0.24+0.58*sp)-(0.20+0.00*sp)*Math.max(0,s),0,0.05);
+  P(T,'upperArmR',(0.12+0.30*sp)*sArm,0,0.02-0.05*sp);
+  P(T,'upperArmL',-(0.20+0.40*sp)*sArm,0,-0.02+0.05*sp);
+  P(T,'forearmR',-(0.26+0.42*sp)-(0.14+0.02*sp)*Math.max(0,-s),0,0.03);
+  P(T,'forearmL',-(0.22+0.46*sp)-(0.17+0.00*sp)*Math.max(0,s),0,-0.03);
   P(T,'handR',-(0.10+0.10*sp)*s,0,0);
   P(T,'handL',(0.08+0.12*sp)*s,0,0);
   fingerCurl(T,0.20+0.07*sp);
@@ -6820,7 +6827,7 @@ var ATK1_WIND=withFlow({hips:[0.10,-0.34,0.07],spine:[0.12,-0.40,0.04],
   chest:[0.10,-0.52,0.04],upperChest:[0.06,-0.32,0.02],
   neck:[-0.04,0.55,0],head:[-0.08,0.72,0.08],
   shoulderR:[0.15,-0.30,-0.35],upperArmR:[0.85,-0.30,-2.05],
-  forearmR:[0.40,0,-0.80],handR:[0.10,0,-0.45],
+  forearmR:[-0.55,0,-0.55],handR:[0.10,0,-0.45],
   shoulderL:[-0.08,0.15,0.15],upperArmL:[-0.75,0.20,0.35],
   forearmL:[-0.70,0,0.15],handL:[-0.15,0,0],
   thighR:[0.42,-0.10,-0.12],shinR:[0.58,0,0],footR:[-0.25,-0.30,0],toeR:[-0.35,0,0],
@@ -6861,7 +6868,7 @@ var ATK2_STRIKE=withFlow({hips:[0.14,-0.44,0.06],spine:[0.16,-0.46,0.03],
   chest:[0.14,-0.60,0.04],upperChest:[0.08,-0.36,0.02],
   neck:[0,0.30,0],head:[0.04,0.52,0.08],
   shoulderR:[0.15,-0.25,-0.40],upperArmR:[-0.58,-0.58,-1.88],
-  forearmR:[0.06,0,-0.12],handR:[0.32,0,-0.32],
+  forearmR:[-0.08,0,-0.12],handR:[0.32,0,-0.32],
   shoulderL:[-0.08,0.15,0.15],upperArmL:[-0.85,0.20,0.30],
   forearmL:[-0.75,0,0.12],handL:[-0.15,0,0],
   thighL:[-0.66,-0.12,0.16],shinL:[0.76,0,0],footL:[0.10,0.35,0],
@@ -6910,7 +6917,7 @@ var HEAVY_COIL=withFlow({hips:[0.16,-0.38,0.08],spine:[0.20,-0.44,0.05],
   chest:[0.18,-0.56,0.05],upperChest:[0.10,-0.34,0.02],
   neck:[-0.06,0.58,0],head:[-0.10,0.76,0.08],
   shoulderR:[0.18,-0.32,-0.38],upperArmR:[0.95,-0.30,-1.95],
-  forearmR:[0.50,0,-0.85],handR:[0.10,0,-0.45],
+  forearmR:[-0.60,0,-0.55],handR:[0.10,0,-0.45],
   upperArmL:[-0.85,0.20,0.38],forearmL:[-0.78,0,0.15],
   thighR:[0.50,-0.10,-0.14],shinR:[0.72,0,0],footR:[-0.28,-0.32,0],toeR:[-0.38,0,0],
   thighL:[-0.48,0.08,0.14],shinL:[0.34,0,0],footL:[0.16,0.32,0],
@@ -6974,15 +6981,15 @@ var JUMP_KEYS=makeKeys([ /* 跳躍 */
     sashR:[-0.05,0,-0.06],sashL:[-0.05,0,0.06]},[0,-0.10,0]],
   [0.45,{hips:[-0.06,0,0],spine:[-0.08,0,0],chest:[-0.10,0,0],
     upperChest:[-0.05,0,0],head:[-0.12,0,0.05],
-    shoulderR:[-0.1,0,-0.3],upperArmR:[-0.25,0,-1.85],forearmR:[-0.35,0,-0.3],
-    shoulderL:[-0.1,0,0.3],upperArmL:[-0.25,0,1.85],forearmL:[-0.35,0,0.3],
-    thighR:[-0.75,0,-0.06],shinR:[1.05,0,0],footR:[0.35,0,0],
-    thighL:[-0.25,0,0.06],shinL:[0.85,0,0],footL:[0.35,0,0],
+    shoulderR:[-0.08,0,-0.18],upperArmR:[-0.35,0,-1.05],forearmR:[-0.45,0,-0.20],
+    shoulderL:[-0.08,0,0.18],upperArmL:[-0.35,0,1.05],forearmL:[-0.45,0,0.20],
+    thighR:[-0.62,0,-0.05],shinR:[0.92,0,0],footR:[0.30,0,0],
+    thighL:[-0.22,0,0.05],shinL:[0.72,0,0],footL:[0.30,0,0],
     skirtR:[0.22,0,-0.28],skirtL:[0.22,0,0.28],skirtBack:[0.30,0,0],
     sashR:[0.28,0,-0.14],sashL:[0.28,0,0.14]},[0,0.02,0]],
   [0.72,{hips:[0.04,0,0],spine:[0.05,0,0],chest:[0.06,0,0],head:[0.02,0,0],
-    upperArmR:[0.15,0,-0.95],forearmR:[-0.3,0,-0.15],
-    upperArmL:[0.15,0,0.95],forearmL:[-0.3,0,0.15],
+    upperArmR:[0.12,0,-0.62],forearmR:[-0.35,0,-0.12],
+    upperArmL:[0.12,0,0.62],forearmL:[-0.35,0,0.12],
     thighR:[-0.30,0,-0.04],shinR:[0.45,0,0],footR:[0.28,0,0],
     thighL:[-0.20,0,0.04],shinL:[0.40,0,0],footL:[0.28,0,0],
     skirtR:[0.16,0,-0.20],skirtL:[0.16,0,0.20],skirtBack:[0.22,0,0],
@@ -7076,7 +7083,7 @@ var DASH_COIL=withFlow({hips:[0.28,-0.30,0.05],spine:[0.34,-0.36,0.03],
   chest:[0.42,-0.48,0.03],upperChest:[0.22,-0.28,0.02],
   neck:[-0.18,0.48,0],head:[-0.22,0.62,0.05],
   shoulderR:[0.15,-0.25,-0.35],upperArmR:[0.95,-0.20,-1.90],
-  forearmR:[0.40,0,-0.70],handR:[0.10,0,-0.40],
+  forearmR:[-0.55,0,-0.50],handR:[0.10,0,-0.40],
   upperArmL:[-0.85,0.15,0.35],forearmL:[-0.72,0,0.12],
   thighR:[0.75,-0.08,-0.10],shinR:[0.90,0,0],footR:[-0.30,-0.28,0],toeR:[-0.38,0,0],
   thighL:[-0.85,0.08,0.10],shinL:[0.50,0,0],footL:[0.14,0.30,0],
@@ -7815,6 +7822,78 @@ function flowOverlay(def,u,t,Ts,hs){
   }
 }
 
+/* ---------- anatomical pose limiter ----------
+   Measured on the shipped specs: attack torso yaw stacked to
+   91-107deg, chop pitch 87deg, dash pitch 72-80deg, coil elbows
+   hyperextended +23-29deg, overhead raise -183deg at the
+   shoulder. The auto-rig skinning tears at those extremes and
+   the body reads twisted/broken. This final pass clamps every
+   joint to a human range and scales the CUMULATIVE torso
+   pitch/yaw/roll (hips+spine+chest+upperChest) into range,
+   distributing the correction so the pose direction, timing,
+   blade path (trail reads the real katana) and hitstop are
+   unchanged — only the impossible part is removed. Elbows and
+   knees can never reverse; feet stay near-parallel. */
+var POSE_LIM={
+  hips:[[-0.20,0.30],[-0.40,0.40],[-0.17,0.17]],
+  spine:[[-0.26,0.32],[-0.30,0.30],[-0.15,0.15]],
+  chest:[[-0.28,0.34],[-0.32,0.32],[-0.16,0.16]],
+  upperChest:[[-0.24,0.28],[-0.28,0.28],[-0.14,0.14]],
+  neck:[[-0.34,0.40],[-0.50,0.50],[-0.26,0.26]],
+  head:[[-0.40,0.48],[-0.62,0.62],[-0.30,0.30]],
+  shoulderR:[[-0.30,0.30],[-0.38,0.38],[-0.38,0.28]],
+  shoulderL:[[-0.30,0.30],[-0.38,0.38],[-0.28,0.38]],
+  upperArmR:[[-1.95,1.00],[-0.65,0.65],[-2.35,0.70]],
+  upperArmL:[[-1.95,1.00],[-0.65,0.65],[-0.70,2.35]],
+  forearmR:[[-2.25,0.03],[-0.35,0.35],[-0.95,0.95]],
+  forearmL:[[-2.25,0.03],[-0.35,0.35],[-0.95,0.95]],
+  handR:[[-0.75,0.75],[-0.45,0.45],[-0.75,0.75]],
+  handL:[[-0.75,0.75],[-0.45,0.45],[-0.75,0.75]],
+  thighR:[[-1.18,0.68],[-0.20,0.20],[-0.30,0.07]],
+  thighL:[[-1.18,0.68],[-0.20,0.20],[-0.07,0.30]],
+  shinR:[[0.015,1.42],[-0.06,0.06],[-0.08,0.08]],
+  shinL:[[0.015,1.42],[-0.06,0.06],[-0.08,0.08]],
+  footR:[[-0.85,0.95],[-0.17,0.17],[-0.14,0.14]],
+  footL:[[-0.85,0.95],[-0.17,0.17],[-0.14,0.14]],
+  toeR:[[-0.68,0.12],[-0.08,0.08],[-0.08,0.08]],
+  toeL:[[-0.68,0.12],[-0.08,0.08],[-0.08,0.08]],
+  katana:[[-0.55,0.55],[-0.45,0.45],[-0.55,0.55]],
+  scabbard:[[-0.30,0.30],[-0.30,0.30],[-0.30,0.30]]
+};
+var TORSO_CHAIN=['hips','spine','chest','upperChest'];
+var TORSO_MAX=[[-0.48,0.88],[-0.98,0.98],[-0.36,0.36]]; /* pitch/yaw/roll rad */
+function sanitizePose(T){
+  var i,k,name,a,lim;
+  for(name in POSE_LIM){
+    a=T[name];if(!a)continue;lim=POSE_LIM[name];
+    for(k=0;k<3;k++){
+      if(a[k]<lim[k][0])a[k]=lim[k][0];
+      else if(a[k]>lim[k][1])a[k]=lim[k][1];
+    }
+  }
+  /* cumulative torso: scale the whole chain per axis so the
+     twist/fold is shared, never concentrated in one joint */
+  for(k=0;k<3;k++){
+    var sum=0;
+    for(i=0;i<4;i++){a=T[TORSO_CHAIN[i]];if(a)sum+=a[k];}
+    var mx=TORSO_MAX[k];
+    if(sum>mx[1]||sum<mx[0]){
+      var f=(sum>mx[1]?mx[1]:mx[0])/sum;
+      for(i=0;i<4;i++){a=T[TORSO_CHAIN[i]];if(a)a[k]*=f;}
+    }
+  }
+  /* fingers: curl one way only, never splay backward */
+  for(i=0;i<5;i++){
+    var sides=['R','L'];
+    for(var si=0;si<2;si++){
+      for(var seg=1;seg<=2;seg++){
+        a=T[FINGERS[i]+seg+sides[si]];if(!a)continue;
+        if(a[0]<0)a[0]=0;else if(a[0]>1.55)a[0]=1.55;
+        if(a[2]<-0.85)a[2]=-0.85;else if(a[2]>0.85)a[2]=0.85;
+      }
+    }
+  }
+}
 function computePose(t,dt){
   var spdNow=(typeof charSpeed!=='undefined')?charSpeed:0;
   var walkTgt=spdNow>0.35?1:0;
@@ -8134,8 +8213,8 @@ function computePose(t,dt){
   yawVel=Math.max(-5,Math.min(5,yawVel));
   pitchVel=Math.max(-5,Math.min(5,pitchVel));
   prevGroupYaw=groupYaw;prevChestYaw=chestYaw;prevChestPitch=chestPitch;
-  var lagTargetRaw=Math.max(-0.92,Math.min(0.92,-yawVel*0.18));
-  var pitchTargetRaw=Math.max(-0.68,Math.min(0.68,pitchVel*0.15));
+  var lagTargetRaw=Math.max(-0.52,Math.min(0.52,-yawVel*0.14));
+  var pitchTargetRaw=Math.max(-0.40,Math.min(0.40,pitchVel*0.11));
   var lagSm=1-Math.exp(-dt*12);
   lagTargetSm+=(lagTargetRaw-lagTargetSm)*lagSm;
   pitchTargetSm+=(pitchTargetRaw-pitchTargetSm)*lagSm;
@@ -8201,10 +8280,10 @@ function computePose(t,dt){
       bustSideSprV+=(-21*bustSideSpr-2.1*bustSideSprV)*subH;
       bustSideSpr+=bustSideSprV*subH;
     }
-    if(bustSpr>0.105){bustSpr=0.105;bustSprV*=0.4;}
-    if(bustSpr<-0.105){bustSpr=-0.105;bustSprV*=0.4;}
-    if(bustSideSpr>0.078){bustSideSpr=0.078;bustSideSprV*=0.4;}
-    if(bustSideSpr<-0.078){bustSideSpr=-0.078;bustSideSprV*=0.4;}
+    if(bustSpr>0.045){bustSpr=0.045;bustSprV*=0.4;}
+    if(bustSpr<-0.045){bustSpr=-0.045;bustSprV*=0.4;}
+    if(bustSideSpr>0.034){bustSideSpr=0.034;bustSideSprV*=0.4;}
+    if(bustSideSpr<-0.034){bustSideSpr=-0.034;bustSideSprV*=0.4;}
     /* Sprint decoupling: the exaggerated bounce rides the whole
        chest (no bust bones), so at full sprint amplitude it was
        rocking and twisting the trunk and nodding the head with
@@ -8215,19 +8294,19 @@ function computePose(t,dt){
        still bounces while lean, shoulders and gaze hold steady.
        Idle and walk amplitudes are exactly as before. */
     var sprGate=gaitW*spW;
-    var pitchAmp=(0.064+0.040*spW)*gaitW;
+    var pitchAmp=(0.030+0.020*spW)*gaitW;
     var brL=(Math.sin(t*1.38-0.95)+0.22*Math.sin(t*2.76-1.9))/1.22;
     var brR=(Math.sin(t*1.38-1.30)+0.22*Math.sin(t*2.76-2.25))/1.22;
-    var bustL=pitchAmp*Math.sin(2*walkPhase-1.68)+0.036*idleW*brL;
-    var bustR=pitchAmp*0.86*Math.sin(2*walkPhase-2.04)+0.032*idleW*brR;
+    var bustL=pitchAmp*Math.sin(2*walkPhase-1.68)+0.018*idleW*brL;
+    var bustR=pitchAmp*0.86*Math.sin(2*walkPhase-2.04)+0.016*idleW*brR;
     var bustDiff=bustL-bustR;
     var bustPitch=((bustL+bustR)*0.5-lagPitch*0.21+
       bustSpr*(1-0.45*sprGate))*secW;
-    var bustRoll=((0.046+0.018*spW)*gaitW*Math.sin(walkPhase-1.55)
-      +bustDiff*(0.68-0.30*sprGate)+0.023*idleW*Math.sin(t*0.7+0.2)
+    var bustRoll=((0.022+0.009*spW)*gaitW*Math.sin(walkPhase-1.55)
+      +bustDiff*(0.40-0.18*sprGate)+0.012*idleW*Math.sin(t*0.7+0.2)
       +lag*0.090+bustSideSpr*(1-0.45*sprGate))*secW;
-    var bustYaw=((0.031+0.008*spW)*gaitW*Math.sin(walkPhase-1.80)
-      +bustDiff*(0.44-0.20*sprGate)+lag*0.12+
+    var bustYaw=((0.016+0.005*spW)*gaitW*Math.sin(walkPhase-1.80)
+      +bustDiff*(0.26-0.12*sprGate)+lag*0.07+
       bustSideSpr*0.6*(1-0.45*sprGate))*secW;
     P(T,'chest',bustPitch*0.58,bustYaw*0.58,bustRoll*0.58);
     P(T,'upperChest',bustPitch*0.50,bustYaw*0.48,bustRoll*0.48);
@@ -8259,6 +8338,7 @@ function computePose(t,dt){
         (lagSlow*0.26*diff+atkW*0.062*Math.sin(t*2.7-ti*0.68-0.75))*secW,0);
     }
   }
+  sanitizePose(T);
   chestYawCur=chestYaw;
   /* remember this frame's target for seamless action entry */
   lastTargetNames.length=0;
@@ -8299,6 +8379,7 @@ function boneRate(name){
   if(/^(index|middle|ring|little|thumb)/.test(name))return 22;
   return 16;
 }
+var _poseEuler=new THREE.Euler(),_poseQuat=new THREE.Quaternion();
 function applyPose(pose,dt){
   if(!foxLoaded)return;
   var f=1-Math.exp(-dt*26),gf=1-Math.exp(-dt*30);
@@ -8309,7 +8390,12 @@ function applyPose(pose,dt){
     cur[0]+=(target[0]-cur[0])*bf;
     cur[1]+=(target[1]-cur[1])*bf;
     cur[2]+=(target[2]-cur[2])*bf;
-    e.bone.rotation.set(cur[0],cur[1],cur[2]);
+    _poseEuler.set(cur[0],cur[1],cur[2],
+      (e.rest&&e.rest.order)||'XYZ');
+    _poseQuat.setFromEuler(_poseEuler);
+    if(e.rest&&e.rest.quat)
+      e.bone.quaternion.copy(e.rest.quat).multiply(_poseQuat);
+    else e.bone.quaternion.copy(_poseQuat);
     /* only rotations are animated (plus hips translation below):
        pin every other bone position and all scales to rest so no
        stretch can ever accumulate, katana/scabbard included */
@@ -8879,13 +8965,20 @@ function step(dt,rawDt,now){
     lastFov=fov;lastNear=near;
   }
 
-  foxUniform.value=ease; /* FP body-hide amount (aKeep discard) */
-  blobShadow.position.set(charWorld[0],
-    groundHeight(charWorld[0],charWorld[2])+0.03,charWorld[2]);
-  var blobS=1-Math.min(0.45,Math.max(0,charWorld[1]-
-    groundHeight(charWorld[0],charWorld[2]))*0.35);
-  blobShadow.scale.set(blobS,blobS,1);
-  blobShadow.visible=foxLoaded;
+  foxUniform.value=ease<0.001?0:ease; /* FP hide; exactly 0 in TP */
+  var blobGroundY=groundHeight(charWorld[0],charWorld[2]);
+  /* shadow falls away from the moon (moon dir 0.303,0.427,-0.882):
+     offset + stretched along -x/+z so she sits in the scene light */
+  blobShadow.position.set(charWorld[0]-0.16,blobGroundY+0.03,
+    charWorld[2]+0.42);
+  blobCore.position.set(charWorld[0]-0.05,blobGroundY+0.035,
+    charWorld[2]+0.14);
+  var blobS=1-Math.min(0.45,Math.max(0,charWorld[1]-blobGroundY)*0.35);
+  blobShadow.scale.set(blobS*0.92,blobS*1.45,1);
+  blobCore.scale.set(blobS,blobS*1.25,1);
+  blobShadow.visible=foxLoaded;blobCore.visible=foxLoaded;
+  under.position.set(charWorld[0]+Math.sin(charYaw)*0.7,
+    charWorld[1]+1.35,charWorld[2]+Math.cos(charYaw)*0.7);
 
 }
 
@@ -9552,6 +9645,20 @@ window.__shrinePerf={
     sprintOn:sprintOn,vel:Math.hypot(tourVel[0],tourVel[1])};},
   collide:collide,renderer:renderer,scene:scene,camera:camera,
   tier:function(){return tierIdx;},applyTier:applyTier,
+  poseStats:function(){
+    var deg=57.2958,out={torsoDeg:[0,0,0],bones:{}};
+    TORSO_CHAIN.forEach(function(n){
+      var c=boneCur[n]||[0,0,0];
+      for(var k=0;k<3;k++)out.torsoDeg[k]+=c[k]*deg;});
+    ['shoulderR','upperArmR','forearmR','upperArmL','forearmL',
+     'thighR','shinR','footR','thighL','shinL','footL','head']
+     .forEach(function(n){
+       var c=boneCur[n]||[0,0,0];
+       out.bones[n]=[Math.round(c[0]*deg),Math.round(c[1]*deg),
+         Math.round(c[2]*deg)];});
+    out.fpHide=foxUniform.value;out.mode=mode;
+    return out;
+  },
   farGroups:[farGroup1,farGroup2],qualityRefs:qualityRefs,
   counts:function(){
     var c={meshes:0,instanced:0,instances:0,sprites:0,points:0,
