@@ -45,13 +45,7 @@
     font-size:10px;letter-spacing:.06em;color:rgba(255,240,245,.60);
     text-shadow:0 1px 4px #000;transition:opacity .6s}
   /* portrait-only corner nudge; landscape hides it automatically */
-  #rotateHint{display:none;position:fixed;z-index:6;pointer-events:none;
-    top:calc(env(safe-area-inset-top,0px) + 8px);
-    right:calc(env(safe-area-inset-right,0px) + 10px);
-    padding:3px 8px;border-radius:999px;font-size:9.5px;letter-spacing:.08em;
-    color:rgba(255,240,245,.72);background:rgba(14,10,28,.34);
-    border:1px solid rgba(255,190,212,.22);text-shadow:0 1px 3px #000}
-  @media (orientation:portrait){#rotateHint{display:block}}
+  #rotateHint{display:none}
   /* iOS Safari tab only (JS-gated): tiny, dismissible, corner */
   #a2hs{display:none;position:fixed;z-index:6;align-items:center;gap:5px;
     top:calc(env(safe-area-inset-top,0px) + 36px);
@@ -69,15 +63,12 @@
      (never shown on iPhone Safari, where it would only fail) */
   #fsBtn{display:none;position:fixed;z-index:8;cursor:pointer;
     top:calc(env(safe-area-inset-top,0px) + 8px);
-    right:calc(env(safe-area-inset-right,0px) + 10px);
+    left:50%;margin-left:-15px;
     width:30px;height:30px;border-radius:50%;padding:0;opacity:.72;
     color:#ffeef3;font-size:14px;line-height:1;text-shadow:0 1px 3px #000;
     background:radial-gradient(circle at 38% 30%,rgba(120,34,52,.42),rgba(44,14,36,.52));
     border:1px solid rgba(255,190,212,.32);touch-action:manipulation}
   #fsBtn:active{opacity:1;transform:scale(.93)}
-  @media (orientation:portrait){
-    #fsBtn{top:calc(env(safe-area-inset-top,0px) + 42px)}
-  }
   #loading{position:fixed;z-index:6;pointer-events:none;
     left:calc(env(safe-area-inset-left,0px) + 10px);
     top:calc(env(safe-area-inset-top,0px) + 40px);
@@ -90,54 +81,81 @@
     top:calc(env(safe-area-inset-top,0px) + 44px);max-width:min(78dvw,420px);
     display:none;padding:8px 10px;
     background:rgba(90,8,28,.92);border:1px solid #ff8fab;font-size:13px;line-height:1.5}
-  #joy{position:fixed;z-index:8;opacity:.60;
-    left:calc(env(safe-area-inset-left,0px) + 10px);
-    width:74px;height:74px;border-radius:50%;
-    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 12px);
-    background:radial-gradient(circle,rgba(40,16,34,.20),rgba(24,10,30,.38));
-    border:1px solid rgba(255,190,212,.32);touch-action:none}
+  /* ===== landscape-first controls (iPhone held sideways, two thumbs) =====
+     Left thumb: joystick. Right thumb: action cluster in a thumb arc.
+     Top-right pills: view toggle + back to approach. All inside safe
+     areas (notch / home indicator), centre of screen stays clear. */
+  #joy{position:fixed;z-index:8;opacity:.62;
+    left:calc(env(safe-area-inset-left,0px) + 18px);
+    width:104px;height:104px;border-radius:50%;
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 18px);
+    background:radial-gradient(circle,rgba(40,16,34,.20),rgba(24,10,30,.40));
+    border:1px solid rgba(255,190,212,.34);touch-action:none}
   #joy:active{opacity:1}
-  #joyKnob{position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px 0 0 -16px;
-    border-radius:50%;background:radial-gradient(circle at 38% 32%,rgba(255,220,232,.88),rgba(214,64,110,.78));
+  #joyKnob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;
+    border-radius:50%;background:radial-gradient(circle at 38% 32%,rgba(255,220,232,.90),rgba(214,64,110,.80));
     border:1px solid rgba(255,209,102,.6);box-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none}
-  #tourBtns{position:fixed;z-index:8;opacity:.64;
-    right:calc(env(safe-area-inset-right,0px) + 10px);
-    display:flex;flex-direction:column;align-items:flex-end;gap:6px;
-    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 12px)}
-  #tourBtns button{width:40px;height:40px;border-radius:50%;color:#ffeef3;cursor:pointer;
-    font-size:11px;letter-spacing:.04em;text-shadow:0 1px 3px #000;touch-action:none;
-    background:radial-gradient(circle at 38% 30%,rgba(120,34,52,.40),rgba(44,14,36,.50));
-    border:1px solid rgba(255,190,212,.30)}
-  #tourBtns button:active{transform:scale(.93);opacity:1}
-  #tourBtns button.active{background:radial-gradient(circle at 38% 30%,rgba(255,150,90,.95),rgba(190,44,30,.95));
+  #actBtns{position:fixed;z-index:8;opacity:.78;
+    right:calc(env(safe-area-inset-right,0px) + 16px);
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 14px);
+    width:216px;height:196px;pointer-events:none}
+  #actBtns button{position:absolute;pointer-events:auto;border-radius:50%;
+    color:#ffeef3;cursor:pointer;letter-spacing:.06em;
+    text-shadow:0 1px 3px #000;touch-action:none;padding:0;
+    background:radial-gradient(circle at 38% 30%,rgba(120,34,52,.46),rgba(44,14,36,.56));
+    border:1px solid rgba(255,190,212,.36)}
+  #actBtns button:active{transform:scale(.93);opacity:1}
+  #actBtns button.active{background:radial-gradient(circle at 38% 30%,rgba(255,150,90,.95),rgba(190,44,30,.95));
     border-color:#ffd166}
-  #btnHome{width:54px!important;height:28px!important;border-radius:15px!important;font-size:11px!important}
-  /* landscape: joystick under the left thumb, buttons under the right,
-     clear of the notch on either side */
-  @media (orientation:landscape){
-    #joy{left:calc(env(safe-area-inset-left,0px) + 12px)}
-    #tourBtns{right:calc(env(safe-area-inset-right,0px) + 12px)}
-  }
+  /* thumb arc: attack largest at the corner, jump/dodge around it,
+     sprint toggle up-left where the thumb rests between actions */
+  #btnAtk{right:0;bottom:0;width:80px;height:80px;font-size:16px;
+    background:radial-gradient(circle at 38% 30%,rgba(214,64,110,.62),rgba(90,16,44,.66))}
+  #btnJump{right:94px;bottom:2px;width:62px;height:62px;font-size:13px}
+  #btnDodge{right:36px;bottom:94px;width:62px;height:62px;font-size:13px}
+  #btnSprint{right:112px;bottom:82px;width:58px;height:58px;font-size:12.5px}
+  #topBtns{position:fixed;z-index:8;opacity:.78;display:flex;gap:7px;
+    top:calc(env(safe-area-inset-top,0px) + 8px);
+    right:calc(env(safe-area-inset-right,0px) + 14px)}
+  #topBtns button{height:34px;padding:0 14px;border-radius:17px;cursor:pointer;
+    color:#ffeef3;font-size:12.5px;letter-spacing:.06em;touch-action:none;
+    text-shadow:0 1px 3px #000;
+    background:radial-gradient(circle at 38% 30%,rgba(120,34,52,.46),rgba(44,14,36,.56));
+    border:1px solid rgba(255,190,212,.36)}
+  #topBtns button:active{transform:scale(.95);opacity:1}
+  #topBtns button.active{background:radial-gradient(circle at 38% 30%,rgba(255,150,90,.95),rgba(190,44,30,.95));
+    border-color:#ffd166}
   @media (orientation:landscape) and (max-width:1100px){
     #quality{display:none}
   }
-  /* short landscape (phones held sideways): compact right-hand cluster
-     in a 2-column grid so nothing runs off the top or bottom */
-  @media (orientation:landscape) and (max-height:540px){
+  /* short landscape phones: slightly tighter cluster, still thumb-sized */
+  @media (orientation:landscape) and (max-height:460px){
     #quality{display:none}
     #hint{font-size:9.5px;top:calc(env(safe-area-inset-top,0px) + 6px)}
     #a2hs{top:calc(env(safe-area-inset-top,0px) + 30px)}
-    #fsBtn{width:27px;height:27px;font-size:12.5px;
+    #fsBtn{width:27px;height:27px;font-size:12.5px;margin-left:-13.5px;
       top:calc(env(safe-area-inset-top,0px) + 6px)}
     #loading{top:calc(env(safe-area-inset-top,0px) + 30px)}
-    #joy{width:70px;height:70px;
+    #joy{width:96px;height:96px;
+      left:calc(env(safe-area-inset-left,0px) + 14px);
+      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 12px)}
+    #joyKnob{width:40px;height:40px;margin:-20px 0 0 -20px}
+    #actBtns{width:198px;height:178px;
+      right:calc(env(safe-area-inset-right,0px) + 12px);
       bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 10px)}
-    #joyKnob{width:30px;height:30px;margin:-15px 0 0 -15px}
-    #tourBtns{display:grid;grid-template-columns:repeat(2,38px);gap:5px;
-      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 10px)}
-    #tourBtns button{width:38px;height:38px;font-size:10.5px}
-    #btnHome{grid-column:1/-1;width:auto!important;height:26px!important;
-      border-radius:13px!important}
+    #btnAtk{width:74px;height:74px;font-size:15px}
+    #btnJump{right:86px;width:58px;height:58px}
+    #btnDodge{right:32px;bottom:86px;width:58px;height:58px}
+    #btnSprint{right:102px;bottom:74px;width:54px;height:54px}
+    #topBtns button{height:31px;font-size:12px;padding:0 12px}
+  }
+  /* portrait: no portrait control layout at all — rotate prompt only */
+  @media (orientation:portrait){
+    #joy,#actBtns,#topBtns,#hint,#a2hs,#fsBtn,#quality,#loading{display:none!important}
+    #rotateHint{display:flex;position:fixed;inset:0;z-index:9;
+      align-items:center;justify-content:center;pointer-events:none;
+      background:rgba(6,4,18,.55);color:#ffeef3;font-size:19px;
+      letter-spacing:.14em;text-shadow:0 2px 10px #000}
   }
   @media (max-width:900px){
     #quality{display:none}
@@ -157,17 +175,21 @@
 <div id="vignette"></div>
 <div id="flash"></div>
 <div id="quality"></div>
-<div id="hint">拖曳轉視角 · 左搖桿移動 · 右側按鈕升降衝刺</div>
-<div id="loading"><span id="loadText">月夜神社場景生成中…</span>
+<div id="hint">左搖桿移動 · 拖曳轉視角 · 右下攻擊／跳躍／閃避</div>
+<div id="loading"><span id="loadText">九尾妖狐角色載入中…</span>
   <div id="loadBar"><div id="loadFill"></div></div></div>
 <div id="joy"><div id="joyKnob"></div></div>
-<div id="tourBtns">
-  <button id="btnHome">回參道</button>
-  <button id="btnUp">升高</button>
-  <button id="btnDown">降低</button>
-  <button id="btnFast">衝刺</button>
+<div id="actBtns">
+  <button id="btnSprint">衝刺</button>
+  <button id="btnDodge">閃避</button>
+  <button id="btnJump">跳躍</button>
+  <button id="btnAtk">攻擊</button>
 </div>
-<div id="rotateHint">↻ 請橫持手機</div>
+<div id="topBtns">
+  <button id="btnHome">回參道</button>
+  <button id="btnView">第一人稱</button>
+</div>
+<div id="rotateHint">↻ 請橫持手機遊玩</div>
 <div id="a2hs"><span>分享 → 加入主畫面可橫向滿版</span><button id="a2hsClose" aria-label="關閉提示">×</button></div>
 <button id="fsBtn" aria-label="全螢幕" title="全螢幕">⛶</button>
 <div id="err"></div>
@@ -309,7 +331,7 @@ try{coarsePointer=!!(window.matchMedia&&
 var isDesktop=!coarsePointer&&viewW>900;
 /* start sharp but capped: touch devices at DPR 2 (heat/battery),
    desktop up to 3; adaptive tiers only step down from there */
-var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.75:3);
+var startDPR=Math.min(window.devicePixelRatio||1,coarsePointer?1.6:3);
 var renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,stencil:false,
   powerPreference:'high-performance'});}
@@ -399,7 +421,7 @@ var under=new THREE.PointLight(0xffb9c9,5,7,1.9);under.position.set(0,1.6,18);sc
    tour build: intensity 0 lights still cost a point-light
    loop iteration in every lit fragment shader */
 var slashLight=new THREE.PointLight(0xff5f8f,0,7,1.6);
-slashLight.position.set(0,1.5,0.9);
+slashLight.position.set(0,1.5,0.9);scene.add(slashLight);
 var chargeLight=new THREE.PointLight(0xff8fb5,0,6,1.7);
 chargeLight.position.set(0,1.8,0.5);
 
@@ -500,23 +522,23 @@ var skyDome=new THREE.Mesh(new THREE.SphereGeometry(190,40,24),
     'vec3 c=h>0.20?mix(mid,top,smoothstep(0.20,0.80,h)):'+
     'mix(low,mid,smoothstep(-0.05,0.20,h));'+
     'vec2 sp=d.xz/(0.42+abs(h));'+
-    'float patch=fbm(sp*1.7+vec2(4.7,9.2));'+
+    'float patchN=fbm(sp*1.7+vec2(4.7,9.2));'+
     /* horizon atmosphere: two airglow bands (green low, faint
        red above it) all round, warm lantern glow behind the
        shrine strongest over the building complex, merging into
        the mountain silhouettes */
     'float horiz=exp(-abs(h-0.015)*11.0);'+
-    'c+=vec3(0.026,0.058,0.062)*horiz*(0.42+0.30*patch);'+
+    'c+=vec3(0.026,0.058,0.062)*horiz*(0.42+0.30*patchN);'+
     'float airUp=exp(-abs(h-0.085)*16.0);'+
-    'c+=vec3(0.045,0.020,0.026)*airUp*(0.30+0.35*patch);'+
+    'c+=vec3(0.045,0.020,0.026)*airUp*(0.30+0.35*patchN);'+
     'float warmSide=0.72+0.28*cos(atan(d.x,-d.z)*2.0);'+
     'c+=vec3(0.17,0.082,0.046)*horiz*0.34*warmSide*'+
-    '(0.75+0.45*patch)*(1.0-smoothstep(-0.85,0.30,d.z));'+
+    '(0.75+0.45*patchN)*(1.0-smoothstep(-0.85,0.30,d.z));'+
     /* faint, desaturated nebula veils (no cartoon violet/teal);
        squared patch keeps them wispy, never a flat wash */
     'vec3 n1=normalize(vec3(-0.62,0.52,-0.58));'+
     'vec3 n2=normalize(vec3(0.15,0.85,-0.50));'+
-    'float wisp=0.12+1.05*patch*patch;'+
+    'float wisp=0.12+1.05*patchN*patchN;'+
     'c+=vec3(0.062,0.052,0.098)*pow(max(dot(d,n1),0.0),5.0)*'+
     'wisp*0.40;'+
     'c+=vec3(0.032,0.052,0.092)*pow(max(dot(d,n2),0.0),6.0)*'+
@@ -6153,7 +6175,7 @@ function updateProjectile(dt){
 }
 /* dodge afterimages: shared-skeleton ghost copies */
 var foxGeo=null,foxSkeleton=null,foxMat=null,ghosts=[];
-var ghostCap=4; /* adaptive quality lowers this when frames drop:
+var ghostCap=coarsePointer?2:4; /* adaptive quality lowers this when frames drop:
    every ghost redraws the full 1M-tri skinned mesh */
 var foxBindMatrix=null,foxBoneInverses=null; /* pristine bind data */
 function spawnGhost(){
@@ -6202,8 +6224,8 @@ function updateGhosts(dt){
 
 /* ---------- the rigged fox model (78 bones, unmodified) ---------- */
 var foxGroup=new THREE.Group();foxGroup.visible=false;scene.add(foxGroup);
-var charPos=[0,4.4,46]; /* tour camera, centred on the open approach */
-var camH=4.4,camHTarget=4.4; /* camera height above ground */
+var charPos=[0,0,46]; /* spawn on the shrine approach */
+var camH=0,camHTarget=0; /* character mode: feetY = charPos[1] */
 var charYaw=Math.PI;         /* facing -Z, toward the hall */
 var charWorld=[0,0,46];    /* foxGroup world pos incl. root-motion offset */
 var foxUniform={value:0};
@@ -6211,8 +6233,145 @@ var foxLoaded=false;
 var bones={},boneCur={},boneRest={},hipsRest=null;
 var boneList=[]; /* flat [{name,bone,cur,rest,rate,laggy}] for applyPose */
 var adaptGraceUntil=0;
-/* scene-only tour build: no character model is loaded */
-foxLoaded=true;adaptGraceUntil=performance.now()+700;
+/* Straight-legs 78-bone GLB, shipped gzip-compressed in 8 packaging
+   parts; reassembled + decompressed bytes are identical to the
+   straight-legs-rigged.glb original (1M triangles, unsimplified).
+   Parts fetch in parallel with a progress bar; the shrine renders
+   behind the loading note meanwhile. */
+function loadFox(){
+  var total=40351987,loaded=0,parts=32;
+  var partBufs=new Array(parts);
+  function fetchPart(i){
+    return fetch('assets/fox-rigged.gz.part'+(i<10?'0':'')+i+'.b64').then(function(res){
+      if(!res.ok)throw new Error('模型下載失敗 '+res.status);
+      return res.text();
+    }).then(function(txt){
+      var bin=atob(txt.replace(/\s/g,'')),buf=new Uint8Array(bin.length);
+      for(var k=0;k<bin.length;k++)buf[k]=bin.charCodeAt(k);
+      partBufs[i]=buf;loaded+=buf.length;
+      var pct=Math.min(99,Math.floor(loaded/total*100));
+      document.getElementById('loadFill').style.width=pct+'%';
+      document.getElementById('loadText').textContent=
+        '九尾妖狐角色載入中（78 骨骼 · 100 萬三角面）… '+pct+'%';
+    });
+  }
+  var jobs=[];for(var pi=0;pi<parts;pi++)jobs.push(fetchPart(pi));
+  Promise.all(jobs).then(function(){
+    if(loaded!==total)throw new Error('模型檔案不完整（'+loaded+'/'+total+'）');
+    var buf=new Uint8Array(loaded),off=0;
+    partBufs.forEach(function(c){buf.set(c,off);off+=c.length;});
+    partBufs=null;
+    document.getElementById('loadText').textContent='角色模型解壓與解析中…';
+    document.getElementById('loadFill').style.width='100%';
+    if(!('DecompressionStream' in window))
+      throw new Error('此瀏覽器不支援解壓，請更新瀏覽器後再試');
+    var stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).arrayBuffer();
+  }).then(function(ab){
+    new THREE.GLTFLoader().parse(ab,'',function(gltf){
+      gltf.scene.traverse(function(o){
+        if(o.isBone){
+          bones[o.name]=o;boneCur[o.name]=[0,0,0];
+          boneRest[o.name]={pos:o.position.clone(),scale:o.scale.clone()};
+          if(/^(hips|spine|chest|upperChest|neck|head|katana|scabbard)$/.test(o.name))
+            o.rotation.order='YXZ';
+        }
+        if(o.isMesh){
+          /* static shadow bake (fluency): she does not cast into it,
+             a cheap blob shadow follows her instead */
+          o.castShadow=false;o.receiveShadow=true;o.frustumCulled=false;
+          if(o.isSkinnedMesh){
+            foxGeo=o.geometry;foxSkeleton=o.skeleton;
+            foxBindMatrix=o.bindMatrix.clone();
+            foxBoneInverses=o.skeleton.boneInverses.map(
+              function(m){return m.clone();});
+          }
+          var old=o.material;
+          var tex=(old&&old.map)||(old&&old.emissiveMap);
+          [tex,old&&old.normalMap,old&&old.roughnessMap,old&&old.metalnessMap]
+            .forEach(function(t){
+              if(!t)return;
+              t.anisotropy=maxAniso;t.generateMipmaps=true;
+              t.minFilter=THREE.LinearMipmapLinearFilter;
+              t.magFilter=THREE.LinearFilter;
+              t.needsUpdate=true;
+            });
+          if(tex&&'colorSpace' in tex)tex.colorSpace=THREE.SRGBColorSpace;
+          var matParams={
+            map:tex||null,
+            normalMap:(old&&old.normalMap)||null,
+            roughnessMap:(old&&old.roughnessMap)||null,
+            metalnessMap:(old&&old.metalnessMap)||null,
+            emissive:0xffffff,emissiveMap:tex||null,emissiveIntensity:0.05,
+            roughness:Math.max(0.22,
+              ((old&&old.roughness!==undefined)?old.roughness:0.38)*0.78),
+            metalness:(old&&old.metalness!==undefined)?old.metalness:0.05,
+            side:THREE.DoubleSide};
+          var mat;
+          if(coarsePointer){
+            mat=new THREE.MeshStandardMaterial(matParams);
+          }else{
+            matParams.clearcoat=0.45;matParams.clearcoatRoughness=0.32;
+            matParams.sheen=0.65;matParams.sheenRoughness=0.5;
+            matParams.sheenColor=new THREE.Color(0xffb7cf);
+            matParams.specularIntensity=1.15;
+            matParams.specularColor=new THREE.Color(0xfff2f5);
+            mat=new THREE.MeshPhysicalMaterial(matParams);
+          }
+          if(old&&old.normalScale)mat.normalScale.copy(old.normalScale)
+            .multiplyScalar(1.15);
+          mat.envMapIntensity=0.75;
+          /* first-person head clearing: discard fragments within
+             uHeadR of the camera so looking down shows her body,
+             never the inside of her head */
+          mat.onBeforeCompile=function(sh){
+            sh.uniforms.uHeadR=foxUniform;
+            sh.vertexShader='varying vec3 vFoxW;\n'+sh.vertexShader.replace(
+              '#include <worldpos_vertex>',
+              '#include <worldpos_vertex>\n vFoxW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+            sh.fragmentShader='varying vec3 vFoxW;\nuniform float uHeadR;\n'+sh.fragmentShader.replace(
+              '#include <clipping_planes_fragment>',
+              '#include <clipping_planes_fragment>\n if(distance(vFoxW,cameraPosition)<uHeadR) discard;');
+          };
+          o.material=mat;foxMat=mat;
+        }
+      });
+      if(bones.hips)hipsRest=bones.hips.position.clone();
+      /* scabbard re-parented to the hips (waist), rest transform kept */
+      if(bones.hips&&bones.scabbard&&boneRest.scabbard){
+        gltf.scene.updateMatrixWorld(true);
+        bones.hips.attach(bones.scabbard);
+        boneRest.scabbard.pos.copy(bones.scabbard.position);
+        boneRest.scabbard.scale.copy(bones.scabbard.scale);
+      }
+      boneList.length=0;
+      for(var bn2 in bones){
+        boneList.push({name:bn2,bone:bones[bn2],cur:boneCur[bn2],
+          rest:boneRest[bn2],rate:boneRate(bn2),
+          laggy:/^(tail|hair|skirt|sash|ear)/.test(bn2)});
+      }
+      foxGroup.add(gltf.scene);
+      foxGroup.visible=true;
+      foxLoaded=true;
+      adaptGraceUntil=performance.now()+1500;
+      document.getElementById('loading').style.display='none';
+    },function(e){
+      document.getElementById('loading').style.display='none';
+      showErr('角色模型解析失敗：'+(e&&e.message||e));
+    });
+  }).catch(function(e){
+    document.getElementById('loading').style.display='none';
+    showErr('角色模型載入失敗：'+e.message);
+  });
+}
+setTimeout(loadFox,60);
+/* soft blob contact shadow that follows her (static shadow bake
+   cannot track a moving character without re-rendering) */
+var blobShadow=new THREE.Mesh(new THREE.CircleGeometry(0.58,24),
+  new THREE.MeshBasicMaterial({color:0x05030c,transparent:true,
+    opacity:0.42,depthWrite:false}));
+blobShadow.rotation.x=-Math.PI/2;blobShadow.renderOrder=2;
+blobShadow.position.set(0,0.03,46);scene.add(blobShadow);
 
 /* ============================================================
    Bone animation. Rest pose faces +Z, her right hand (-X) holds
@@ -7442,7 +7601,7 @@ window.addEventListener('keydown',function(e){
   if((e.key==='j'||e.key==='J')&&!e.repeat)pressAttack();
   if(e.key===' '&&!e.repeat){e.preventDefault();var bj=$('btnJump');if(bj)bj.click();}
   if(e.key==='k'||e.key==='K'){if(!act)startAct('heavy');}
-  if(e.key==='l'||e.key==='L'){var db=$('dodgeBtn');if(db)db.click();}
+  if(e.key==='l'||e.key==='L'){if(typeof pressDodge==='function')pressDodge();}
   if(e.key==='u'||e.key==='U'){if(!e.repeat){blockHeld=true;pressBlock();}}
   if(e.key==='i'||e.key==='I'){if(!act)startAct('jump');}
 });
@@ -7629,7 +7788,7 @@ function computePose(t,dt){
   walkW+=(walkTgt-walkW)*(1-Math.exp(-dt*(walkTgt>walkW?3.4:2.1)));
   var sprintTgt=(loopAction==='sprint')?1:0;
   sprintW+=(sprintTgt-sprintW)*(1-Math.exp(-dt*(sprintTgt>sprintW?2.8:2.0)));
-  var phaseRate=4.65+(8.75-4.65)*sprintW;
+  var phaseRate=7.8+(13.5-7.8)*sprintW;
   if(walkW>0.003)walkPhase+=dt*phaseRate*(0.25+0.75*walkW);
   resetPool(TiP);resetPool(TwP);
   var Ti=TiP.map,Tw=TwP.map,T=Tmap,hips=hipsA,n;
@@ -8145,11 +8304,11 @@ function updateArc(dt){
 }
 
 /* ---------- camera modes ---------- */
-var mode='tour';
+var mode='show';
 var blend=0,blendTarget=0;
 var azimuth=0,azimuthTarget=null,polar=1.32,
     dist=(window.innerWidth<window.innerHeight)?6.4:4.7;
-var yaw=Math.PI+0.05,pitch=0.09;
+var yaw=Math.PI,pitch=-0.05;
 var lastInteract=performance.now();
 var hint=document.getElementById('hint');
 var fpBtn=document.getElementById('fpBtn');
@@ -8319,7 +8478,7 @@ var shadowSteps=softGL?[1024,1024,1024,1024,1024,1024,1024,1024]
   :(coarsePointer?[3072,2048,2048,1536,1024,1024,1024,1024]
     :(startDPR<=1.05?[4096,2048,2048,1024,1024,1024,1024,1024]
                      :[4096,4096,4096,2048,2048,1024,1024,1024]));
-var ghostSteps=[4,4,3,3,2,2,2,2];
+var ghostSteps=coarsePointer?[2,2,2,1,1,1,1,1]:[4,4,3,3,2,2,2,2];
 var shadowEverySteps=[1,1,1,1,2,2,2,2];
 var tierIdx=0,shadowEvery=1,shadowDirty=true;
 var perfStats={calls:0,triangles:0,frameMs:16.7};
@@ -8506,6 +8665,35 @@ function step(dt,rawDt,now){
     charWorld[2]+Math.cos(azimuth)*Math.sin(polar)*effDist);
   if(showPos.y<charPos[1]+0.35)showPos.y=charPos[1]+0.35;
   lookTarget.set(charWorld[0],charPos[1]+1.08+groupOffCur[1]*0.5,charWorld[2]);
+  /* camera collision: walk the ray from her head to the desired
+     camera spot; stop short of the first collider / perimeter so
+     backing into a lantern, pillar or wall pulls the camera in
+     instead of clipping through it */
+  if(colliderGrid&&blend<0.98){
+    var camT=1;
+    for(var ci2=2;ci2<=10;ci2++){
+      var tt=ci2/10;
+      var px=lookTarget.x+(showPos.x-lookTarget.x)*tt;
+      var pz=lookTarget.z+(showPos.z-lookTarget.z)*tt;
+      if(px<-47||px>47||pz<-57||pz>51){camT=(ci2-1)/10;break;}
+      var cell=colliderGrid[(Math.floor(px/CELL)+512)*1024+
+        (Math.floor(pz/CELL)+512)];
+      if(!cell)continue;
+      var hit=false;
+      for(var cj=0;cj<cell.length;cj++){
+        var cc=cell[cj],cdx=px-cc.x,cdz=pz-cc.z,cr=cc.r+0.22;
+        if(cdx*cdx+cdz*cdz<cr*cr){hit=true;break;}
+      }
+      if(hit){camT=Math.max(0.18,(ci2-1)/10);break;}
+    }
+    if(camT<1){
+      showPos.x=lookTarget.x+(showPos.x-lookTarget.x)*camT;
+      showPos.z=lookTarget.z+(showPos.z-lookTarget.z)*camT;
+      showPos.y=lookTarget.y+(showPos.y-lookTarget.y)*camT;
+    }
+    var camGround=groundHeight(showPos.x,showPos.z)+0.30;
+    if(showPos.y<camGround)showPos.y=camGround;
+  }
   mLook.lookAt(showPos,lookTarget,UP);
   qShow.setFromRotationMatrix(mLook);
 
@@ -8540,6 +8728,12 @@ function step(dt,rawDt,now){
 
   var down=Math.max(0,Math.min(1,-pitch/1.1));
   foxUniform.value=ease*(0.27-down*0.045);
+  blobShadow.position.set(charWorld[0],
+    groundHeight(charWorld[0],charWorld[2])+0.03,charWorld[2]);
+  var blobS=1-Math.min(0.45,Math.max(0,charWorld[1]-
+    groundHeight(charWorld[0],charWorld[2]))*0.35);
+  blobShadow.scale.set(blobS,blobS,1);
+  blobShadow.visible=foxLoaded;
 
 }
 
@@ -8597,7 +8791,8 @@ function collide(){
   if(!onBridge){
     var ex=(x-pondC.x)/(pondC.rx+0.35),ez=(z-pondC.z)/(pondC.rz+0.35);
     var ed=ex*ex+ez*ez;
-    if(ed<1&&ed>0.0001){
+    if(ed<=0.0001){z=pondC.z+(pondC.rz+0.35);}
+    else if(ed<1){
       var k=1/Math.sqrt(ed);
       x=pondC.x+(x-pondC.x)*k;z=pondC.z+(z-pondC.z)*k;
     }
@@ -8628,7 +8823,7 @@ function collide(){
     var moved=false;
     for(var i=0;i<cell.length;i++){
       var c=cell[i],dx=x-c.x,dz=z-c.z;
-      var d2=dx*dx+dz*dz,rr=c.r+0.34;
+      var d2=dx*dx+dz*dz,rr=c.r+0.44;
       if(d2<rr*rr&&d2>0.00001){
         var d=Math.sqrt(d2);
         x=c.x+dx/d*rr;z=c.z+dz/d*rr;moved=true;
@@ -8642,7 +8837,7 @@ var CELL=4,colliderGrid=null;
 function buildColliderGrid(){
   colliderGrid={};
   for(var i=0;i<colliders.length;i++){
-    var c=colliders[i],r=c.r+0.34;
+    var c=colliders[i],r=c.r+0.44;
     var x0=Math.floor((c.x-r)/CELL),x1=Math.floor((c.x+r)/CELL);
     var z0=Math.floor((c.z-r)/CELL),z1=Math.floor((c.z+r)/CELL);
     for(var gx=x0;gx<=x1;gx++)for(var gz=z0;gz<=z1;gz++){
@@ -8677,24 +8872,33 @@ function updateMovement(dt){
   }
   var dir=worldMoveDir();
   var moving=moveMag>0.14;
-  var sprinting=sprintOn||shiftDown||moveMag>0.96;
+  var sprinting=sprintOn||shiftDown;
   if(mode==='fp')charYaw=angleLerp(charYaw,yaw,dt*14);
   if(act){
+    tourVel[0]=0;tourVel[1]=0;
     if(act.name==='jump'&&jumpSpeed>0){
       charPos[0]+=jumpDir[0]*jumpSpeed*dt;
       charPos[2]+=jumpDir[1]*jumpSpeed*dt;
       collide();
     }
     /* attacks / dodge travel through root motion (groupOff) */
-  }else if(moving){
-    if(mode!=='fp')
+  }else{
+    if(moving&&mode!=='fp')
       charYaw=angleLerp(charYaw,Math.atan2(dir[0],dir[1]),dt*11);
-    var speed=(sprinting?4.9:2.05)*Math.min(1,moveMag*1.15);
-    charPos[0]+=dir[0]*speed*dt;
-    charPos[2]+=dir[1]*speed*dt;
-    collide();
-    loopAction=sprinting?'sprint':'walk';
-  }else loopAction='idle';
+    /* walk 5.5 / sprint 15, velocity eased like the tour build so
+       starts, stops and turns glide instead of snapping */
+    var tspeed=moving?(sprinting?15:5.5)*Math.min(1,moveMag*1.2):0;
+    var vk=1-Math.exp(-dt*(tspeed>0?7.5:10));
+    tourVel[0]+=(dir[0]*tspeed-tourVel[0])*vk;
+    tourVel[1]+=(dir[1]*tspeed-tourVel[1])*vk;
+    if(Math.abs(tourVel[0])>0.01||Math.abs(tourVel[1])>0.01){
+      charPos[0]+=tourVel[0]*dt;
+      charPos[2]+=tourVel[1]*dt;
+      collide();
+    }
+    var spd=Math.hypot(tourVel[0],tourVel[1]);
+    loopAction=spd>7?'sprint':(spd>0.4?'walk':'idle');
+  }
   var gy=groundHeight(charPos[0],charPos[2]);
   charPos[1]+=(gy-charPos[1])*Math.min(1,dt*11);
   if(Math.abs(gy-charPos[1])<0.002)charPos[1]=gy;
@@ -8703,7 +8907,7 @@ function updateMovement(dt){
 /* ---------- touch controls ---------- */
 var joyEl=$('joy'),knobEl=$('joyKnob'),joyId=null;
 function joySet(dx,dy){
-  var max=20,m=Math.hypot(dx,dy); /* knob travel fits the smaller base */
+  var max=Math.max(24,joyEl.clientWidth*0.33),m=Math.hypot(dx,dy);
   if(m>max){dx*=max/m;dy*=max/m;m=max;}
   knobEl.style.transform='translate('+dx+'px,'+dy+'px)';
   joyVec[0]=dx/max;joyVec[1]=-dy/max;
@@ -8740,38 +8944,45 @@ bindPress($('btnJump'),function(){
   if(act)return;
   var dir=faceInput();
   if(moveMag>0.14){jumpDir=[dir[0],dir[1]];
-    jumpSpeed=(sprintOn||moveMag>0.96)?3.4:1.7;}
+    jumpSpeed=(sprintOn||shiftDown)?7.5:3.6;}
   else{jumpDir=[Math.sin(charYaw),Math.cos(charYaw)];jumpSpeed=0;}
-  var _jb=$('jumpBtn');if(_jb)_jb.click();
+  startAct('jump');
 });
-bindPress($('btnDodge'),function(){
+function pressDodge(){
   var dir=worldMoveDir();
   if(moveMag>0.14&&mode!=='fp')
     charYaw=Math.atan2(-dir[1],dir[0]); /* side-step toward input */
-  var _db2=$('dodgeBtn');if(_db2)_db2.click();
-});
+  if(act&&act.name==='dodge')return;
+  comboQueue=0;comboNext=1;comboWindow=0;
+  blockHeld=false;
+  startAct('dodge');
+  ENEMY_SYSTEM.onPerfectDodge();
+}
+bindPress($('btnDodge'),pressDodge);
 bindPress($('btnSprint'),function(){
   sprintOn=!sprintOn;
   var _bs=$('btnSprint');if(_bs)_bs.classList.toggle('active',sprintOn);
   lastInteract=performance.now();
 });
 bindPress($('btnView'),function(){
-  if(fpBtn)fpBtn.click();
   var _bv=$('btnView');
-  if(_bv){_bv.textContent=(mode==='fp')?'第三人稱':'第一人稱';
-  _bv.classList.toggle('active',mode==='fp');}
+  if(mode==='show'){
+    mode='fp';blendTarget=1;yaw=charYaw;pitch=-0.05;
+    if(_bv){_bv.textContent='第三人稱';_bv.classList.add('active');}
+    hint.textContent='拖曳轉頭 · 低頭看身體 · 左搖桿移動 · 攻擊三連';
+  }else{
+    mode='show';blendTarget=0;azimuth=charYaw+Math.PI;polar=1.32;
+    if(_bv){_bv.textContent='第一人稱';_bv.classList.remove('active');}
+    hint.textContent='左搖桿移動 · 拖曳轉視角 · 右下攻擊／跳躍／閃避';
+  }
+  hint.style.opacity='1';lastInteract=performance.now();
 });
-bindPress($('btnUp'),function(){
-  camHTarget=Math.min(16,camHTarget+1.6);lastInteract=performance.now();});
-bindPress($('btnDown'),function(){
-  camHTarget=Math.max(1.1,camHTarget-1.6);lastInteract=performance.now();});
-bindPress($('btnFast'),function(){
-  sprintOn=!sprintOn;
-  $('btnFast').classList.toggle('active',sprintOn);
-  lastInteract=performance.now();});
 bindPress($('btnHome'),function(){
-  charPos[0]=0;charPos[2]=46;camHTarget=4.4;tourVel[0]=0;tourVel[1]=0;
-  yaw=Math.PI+0.05;pitch=0.09;lastInteract=performance.now();});
+  act=null;comboQueue=0;comboNext=1;comboWindow=0;
+  charPos[0]=0;charPos[2]=46;charPos[1]=groundHeight(0,46);
+  charYaw=Math.PI;azimuth=0;polar=1.32;
+  yaw=Math.PI;pitch=-0.05;tourVel[0]=0;tourVel[1]=0;
+  lastInteract=performance.now();});
 var keysDown={};
 function refreshKeys(){
   keyVec[0]=(keysDown.d?1:0)-(keysDown.a?1:0);
@@ -9121,7 +9332,7 @@ mergeStatic(scene,true);
       'varying vec2 vUv;varying vec4 vCol;varying float vDepth;'+
       'void main(){vec4 c=vCol*texture2D(uMap,vUv);'+
       'float f=1.0-exp(-uFogDensity*uFogDensity*vDepth*vDepth);'+
-      'c.rgb=mix(c.rgb,uFogColor,f);gl_FragColor=c;'+
+      'c.rgb=mix(c.rgb,uFogColor,f);gl_FragColor=c;\n'+
       '#include <tonemapping_fragment>\n'+
       '#include <colorspace_fragment>\n}'});
   var mesh=new THREE.Mesh(geo,mat);
@@ -9135,6 +9346,10 @@ mergeStatic(scene,true);
    from the console instead of guessed. No visual effect. */
 window.__shrinePerf={
   stats:perfStats,colliders:colliders,charPos:charPos,
+  charWorld:charWorld,groundHeight:groundHeight,
+  state:function(){return{mode:mode,foxLoaded:foxLoaded,
+    charYaw:charYaw,act:act?act.name:null,loop:loopAction,
+    sprintOn:sprintOn,vel:Math.hypot(tourVel[0],tourVel[1])};},
   collide:collide,renderer:renderer,scene:scene,camera:camera,
   tier:function(){return tierIdx;},applyTier:applyTier,
   farGroups:[farGroup1,farGroup2],qualityRefs:qualityRefs,
@@ -9177,7 +9392,6 @@ window.__shrinePerf={
   }
 };
 
-document.getElementById('loading').style.display='none';
 animate();
 }
 if(document.readyState==='loading')
